@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Soft Focus</title>
+<meta name="description" content="Blur, light and colour for portraits. Photos stay on your device.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Soft Focus">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#292929">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+@font-face{font-family:"Instrument Sans";src:url(font.woff2) format("woff2");font-weight:400 700;font-display:swap}
+:root{color-scheme:dark;--room:#1d1d1d;--bench:#292929;--line:#454545;--ink:#f3f1ee;--dim:#bcb8b2;--lamp:#ff5a47}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--room);color:var(--ink);font:500 16px/1.45 "Instrument Sans",system-ui,sans-serif;overflow:hidden;
+  display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) 320px;grid-template-areas:"top top" "stage panel";
+  padding:env(safe-area-inset-top,0) env(safe-area-inset-right,0) env(safe-area-inset-bottom,0) env(safe-area-inset-left,0)}
+[hidden]{display:none!important}
+button,.file{font:inherit;color:var(--ink);background:var(--bench);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 16px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+button:hover,.file:hover{border-color:var(--dim)}
+button:disabled{opacity:.4;cursor:default}
+.main{background:var(--lamp);border-color:var(--lamp);color:#1a0906;font-weight:600}
+:focus-visible,.file:focus-within{outline:3px solid var(--ink);outline-offset:2px}
+.file input{position:absolute;opacity:0;width:1px;height:1px}
+header{grid-area:top;display:flex;gap:10px;align-items:center;padding:10px 16px;background:var(--bench)}
+h1{font-size:20px;font-weight:600;margin:0 auto 0 0;white-space:nowrap}
+#stage{grid-area:stage;position:relative;overflow:hidden;touch-action:none;background:#181818}
+#photo{position:absolute;left:0;top:0;transform-origin:0 0;touch-action:none}
+#stage.brush #photo,#stage.brush{cursor:none}
+#ring{position:absolute;left:0;top:0;border:2px solid #fff;box-shadow:0 0 0 1px #000,inset 0 0 0 1px #000;border-radius:50%;pointer-events:none}
+.float{position:absolute;bottom:14px;display:flex;gap:8px}
+.float button{background:#292929e6}
+#zoom{left:14px}#zoom button{min-width:44px;padding:0 12px}
+#compare{right:14px}
+#note{position:absolute;left:50%;top:16px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);background:var(--ink);color:#1d1d1d;border-radius:8px;padding:10px 16px;text-align:center}
+#note progress{display:block;width:100%;height:6px;margin-top:8px;accent-color:#d2321f}
+#panel{grid-area:panel;background:var(--bench);border-left:1px solid var(--line);display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+.tabs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border-bottom:1px solid var(--line)}
+.tabs button{border:0;border-radius:0;background:none;color:var(--dim);min-height:50px;font-weight:600;box-shadow:inset 0 0 0 var(--lamp)}
+.tabs [aria-selected=true]{color:var(--ink);box-shadow:inset 0 -3px 0 var(--lamp)}
+.page{overflow:auto;padding:18px 20px 24px;overscroll-behavior:contain}
+.page section+section{margin-top:22px;padding-top:20px;border-top:1px solid var(--line)}
+h2{font-size:17px;font-weight:600;margin:0 0 12px}
+.row{display:block;margin-bottom:12px}
+.row span,.top{display:flex;justify-content:space-between;align-items:center}
+.val{min-height:32px;min-width:52px;padding:0 8px;border-color:transparent;background:none;color:var(--dim);font-variant-numeric:tabular-nums}.val:not(:disabled){color:var(--ink);background:#3a3a3a}.val:disabled{opacity:1}
+output{color:var(--dim);font-variant-numeric:tabular-nums}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:36px;margin:0;background:none;touch-action:pan-y;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:3px;background:linear-gradient(90deg,#666 var(--a,0%),var(--lamp) var(--a,0%) var(--b,50%),#666 var(--b,50%))}
+input[type=range]::-moz-range-track{height:5px;border-radius:3px;background:linear-gradient(90deg,#666 var(--a,0%),var(--lamp) var(--a,0%) var(--b,50%),#666 var(--b,50%))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;margin-top:-10px;border-radius:50%;background:var(--ink);border:0;box-shadow:0 1px 3px #0008}
+input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:var(--ink);border:0}
+.tools{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px;margin-bottom:14px}
+.tools button{padding:0 2px;font-size:15px}
+.tools .on::after{content:"";width:7px;height:7px;border-radius:50%;background:var(--lamp);margin-left:-2px}
+#looks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 10px;align-items:start;margin-bottom:18px}
+#looks button{display:block;padding:0;border:0;background:none;font-size:14px;line-height:1.25;min-height:0;color:var(--dim);text-align:center}
+#looks canvas{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;margin-bottom:5px;background:#181818}
+#looks [aria-pressed=true]{color:var(--ink)}#looks [aria-pressed=true] canvas{outline:3px solid var(--lamp);outline-offset:2px}
+.icon{padding:0;width:44px}.icon svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tools [aria-pressed=true]{background:var(--ink);color:#1d1d1d;border-color:var(--ink)}
+.pair{display:flex;gap:8px;flex-wrap:wrap}.pair button{flex:1 0 auto;white-space:nowrap}
+p{margin:0 0 12px;color:var(--dim);font-weight:400}
+#start{grid-row:2;grid-column:1/-1;position:relative;overflow:hidden;background:#20302f}
+#start svg{position:absolute;inset:0;width:100%;height:100%}
+#hello{position:absolute;left:max(6vw,20px);bottom:max(7vh,24px);max-width:400px}
+#hello h2{font-size:clamp(34px,5vw,50px);line-height:1.05;margin:0 0 14px;text-wrap:balance}
+#hello p{color:var(--ink);max-width:34ch;font-size:17px}
+#hello .file{font-size:18px;min-height:54px;padding:0 26px}
+body.drag #start,body.drag #stage{outline:4px dashed var(--lamp);outline-offset:-12px}
+dialog{background:var(--bench);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:20px;width:min(560px,calc(100vw - 32px));max-height:calc(100% - 32px)}
+dialog::backdrop{background:#000b}
+dialog img{display:block;max-width:100%;max-height:55vh;margin:0 auto 16px;-webkit-touch-callout:default}
+@media(max-width:600px),(orientation:portrait){
+  body{grid-template:auto minmax(0,1fr) minmax(0,min(41%,430px))/minmax(0,1fr);grid-template-areas:"top" "stage" "panel"}
+  #start{grid-row:2/4;background:#1d1d1d}#start svg{height:calc(100% - 300px)}#hello{bottom:auto;top:calc(100% - 276px)}#hello h2{font-size:34px}
+  #panel{border-left:0;border-top:1px solid var(--line)}
+  .page{padding:14px 18px 20px}
+  #blurPage:not([hidden]),.list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 28px;align-items:start}
+  .page section+section{margin:0;padding:0;border:0}
+  #looks{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}
+}
+@media(max-width:600px){
+  #blurPage:not([hidden]),.list{grid-template-columns:minmax(0,1fr)}
+  #blurPage section+section{margin-top:12px;padding-top:14px;border-top:1px solid var(--line)}
+  #looks{display:flex;overflow-x:auto;margin:0 -18px 12px;padding:5px 18px;gap:10px}#looks button{flex:0 0 84px}
+  header{padding:8px 12px;gap:8px}h1{font-size:17px}body.editing h1{position:absolute;opacity:0;pointer-events:none}body.editing #save{margin-left:auto}
+  header button,header .file{padding:0 12px}header .icon{padding:0}
+  .float{bottom:8px}#zoom{left:8px}#compare{right:8px}#hello{right:20px}
+}
+@media(orientation:landscape) and (max-height:520px) and (min-width:601px){
+  body{grid-template-columns:minmax(0,1fr) 290px}
+  header{padding:4px 12px}.page{padding:12px 16px 16px}.tabs button{min-height:44px}
+  #hello h2{font-size:30px}#hello{bottom:20px;max-width:46vw}.float{bottom:6px}
+}
+body{-webkit-tap-highlight-color:transparent;background:var(--bench)}
+#stage,#panel{overscroll-behavior:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>Soft Focus</h1>
+  <button class="icon" id="undo" aria-label="Undo" disabled hidden><svg viewBox="0 0 24 24"><path d="M8 5L4 9l4 4M4 9h10a6 6 0 010 12H9"/></svg></button>
+  <button class="icon" id="redo" aria-label="Redo" disabled hidden><svg viewBox="0 0 24 24"><path d="M16 5l4 4-4 4M20 9H10a6 6 0 000 12h5"/></svg></button>
+  <label class="file" id="another" hidden><input type="file" id="file2" accept="image/*">Open photo</label>
+  <button class="main" id="save" hidden>Save photo</button>
+</header>
+
+<main id="start">
+  <svg viewBox="0 0 1200 800" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="dusk" x2="0" y2="1"><stop stop-color="#22393b"/><stop offset="1" stop-color="#4c3a34"/></linearGradient>
+      <clipPath id="face"><path d="M815 300q0-125 92-125t92 125q0 82-40 122-26 28-52 28t-52-28q-40-40-40-122z"/></clipPath>
+      <clipPath id="top"><path d="M640 800q8-190 130-230l88-34h98l90 34q122 40 130 230z"/></clipPath>
+    </defs>
+    <path fill="url(#dusk)" d="M0 0h1200v800H0z"/>
+    <g id="lights"></g>
+    <path fill="#2b1712" d="M907 118c-120 0-158 92-152 210 4 90-34 150-22 262h350c12-112-26-172-22-262 6-118-34-210-154-210z"/>
+    <path fill="#b9775b" d="M858 410h98v150q-49 62-98 0z"/><path fill="#8f5442" d="M858 430q50 50 98 0v44q-50 40-98 0z"/>
+    <path fill="#d9947a" d="M815 300q0-125 92-125t92 125q0 82-40 122-26 28-52 28t-52-28q-40-40-40-122z"/>
+    <path clip-path="url(#face)" fill="#b9775b" d="M940 160q34 150-6 300h90V160z"/>
+    <path fill="#2b1712" d="M806 318c-6-110 40-160 101-160s110 50 102 160c-22-40-40-74-52-104-34 44-96 60-126 58-10 12-18 28-25 46z"/>
+    <path fill="none" stroke="#2b1712" stroke-width="7" stroke-linecap="round" d="M846 304q14-10 30 0M938 304q14-10 30 0M850 282q14-9 28-3M936 279q14-6 28 3"/>
+    <path fill="none" stroke="#8f4a3c" stroke-width="6" stroke-linecap="round" d="M910 316l-7 40h14"/><path fill="#a33b32" d="M880 386q27 12 54 0-10 24-27 24t-27-24z"/>
+    <path fill="#e0503c" d="M640 800q8-190 130-230l88-34q49 62 98 0l90 34q122 40 130 230z"/>
+    <path clip-path="url(#top)" fill="#a9331f" d="M960 540q60 120 20 260h220V540z"/>
+    <path fill="none" stroke="#1b1412" stroke-width="13" d="M800 562q20 120 60 150M1012 562q-20 120-58 150"/>
+    <rect x="818" y="690" width="180" height="116" rx="14" fill="#181818"/><path fill="#181818" d="M872 692l12-26h48l12 26z"/><path fill="#333" d="M818 704q0-14 14-14h152q14 0 14 14v14H818z"/>
+    <circle cx="908" cy="756" r="46" fill="#0c0c0c" stroke="#4a4a4a" stroke-width="6"/><circle cx="908" cy="756" r="28" fill="#25404a"/><circle cx="897" cy="745" r="9" fill="#d8e6e8"/>
+  </svg>
+  <div id="hello">
+    <h2>Blur, light and colour for portraits</h2>
+    <p>Choose a photo of a person. It stays on this device.</p>
+    <label class="file main"><input type="file" id="file1" accept="image/*">Choose a photo</label>
+  </div>
+</main>
+
+<main id="stage" hidden>
+  <canvas id="photo" aria-label="Your photo"></canvas>
+  <div id="ring" hidden></div>
+  <div class="float" id="zoom"><button id="out" aria-label="Zoom out">−</button><button id="fit">Fit</button><button id="in" aria-label="Zoom in">+</button></div>
+  <div class="float" id="compare"><button id="before">Hold for original</button></div>
+</main>
+<aside id="panel" hidden>
+ <div class="tabs" role="tablist"><button role="tab" id="blurTab" aria-controls="blurPage">Blur</button><button role="tab" id="lookTab" aria-controls="lookPage">Looks</button><button role="tab" id="adjustTab" aria-controls="adjustPage">Adjust</button></div>
+ <div class="page" id="blurPage" role="tabpanel" aria-labelledby="blurTab">
+  <section>
+    <h2>Background</h2>
+    <label class="row"><span>Blur <output></output></span><input type="range" id="strength" min="0" max="100" value="55"></label>
+    <label class="row"><span>Glowing lights <output></output></span><input type="range" id="glow" min="0" max="100" value="25"></label>
+    <label class="row"><span>Sharper ground near feet <output></output></span><input type="range" id="ground" min="0" max="100" value="0"></label>
+  </section>
+  <section>
+    <h2>Fix the edges</h2>
+    <div class="tools" role="group" aria-label="Brush"><button id="move" aria-pressed="true">Move</button><button id="sharp" aria-pressed="false">Keep sharp</button><button id="soften" aria-pressed="false">Blur</button></div>
+    <p id="tip"></p>
+    <label class="row" id="sizeRow"><span>Brush size <output></output></span><input type="range" id="size" min="4" max="100" value="30"></label>
+    <label class="row"><span>Edge softness <output></output></span><input type="range" id="edge" min="0" max="100" value="75"></label>
+    <div class="pair"><button id="reset">Start edges again</button></div>
+  </section>
+ </div>
+ <div class="page" id="lookPage" role="tabpanel" aria-labelledby="lookTab" hidden>
+  <div id="looks"></div>
+  <label class="row" id="amountRow"><span>Strength of the look <output></output></span><input type="range" id="amount" min="0" max="100" value="100"></label>
+  <p>A look moves the sliders in Adjust for you. Open Adjust to fine-tune it.</p>
+ </div>
+ <div class="page" id="adjustPage" role="tabpanel" aria-labelledby="adjustTab" hidden>
+  <div class="tools" id="groups" role="group" aria-label="Kinds of adjustment"></div>
+  <p id="hint"></p>
+  <div class="list" id="sliders"></div>
+  <div class="pair"><button id="clear">Undo my changes to the look</button></div>
+ </div>
+</aside>
+<div id="note" role="status" hidden style="z-index:2;top:76px"><span id="noteText"></span><progress id="bar" max="1" hidden></progress></div>
+<dialog id="keep"><img id="result" alt="Your finished photo"><p id="how"></p><div class="pair"><button class="main" id="share">Save or share</button><button id="close">Done</button></div></dialog>
+
+<script type="module">
+import { Blur, CONTROLS } from './blur.js';
+import { GROUPS, LOOKS } from './looks.js';
+const $ = id => document.getElementById(id);
+const stage = $('stage'), canvas = $('photo'), ring = $('ring');
+
+$('lights').innerHTML = [[90,120,70,'#e8b66b'],[250,60,46,'#e07a52'],[210,260,92,'#7fb0a6'],[420,170,64,'#f0c987'],[560,90,84,'#d9694c'],[590,300,58,'#8fb9b0'],[380,380,48,'#e8b66b'],[720,210,52,'#f0c987'],[90,430,60,'#d9694c'],[1120,120,78,'#e8b66b'],[1150,330,60,'#7fb0a6'],[1060,40,44,'#e07a52'],[520,480,40,'#e07a52'],[680,430,36,'#e8b66b']]
+  .map(([x, y, r, c]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}" fill-opacity=".42" stroke="${c}" stroke-opacity=".5" stroke-width="4"/>`).join('');
+
+/* Messages */
+let noteTimer;
+function note(text, { stay = false, bar } = {}) {
+  clearTimeout(noteTimer); $('note').hidden = !text; $('noteText').textContent = text || '';
+  $('bar').hidden = bar === undefined; if (bar !== undefined) { if (bar === null) $('bar').removeAttribute('value'); else $('bar').value = bar; }
+  if (text && !stay) noteTimer = setTimeout(() => note(''), 6000);
+}
+
+/* Finding the person */
+let worker, ready = false, failed = false, waiting = false, job = 0;
+function startWorker() {
+  failed = false; ready = false;
+  worker = new Worker(new URL('worker.js', import.meta.url), { type: 'module' });
+  worker.onerror = () => broke();
+  worker.onmessage = ({ data: m }) => {
+    if (m.type === 'progress') { if (waiting && !ready) note('Getting the person finder ready. This is slower the first time.', { stay: true, bar: m.value }); }
+    else if (m.type === 'ready') { ready = true; if (waiting) note('Finding the person…', { stay: true, bar: null }); }
+    else if (m.type === 'failed') broke();
+    else if (m.id !== job) return;
+    else if (m.type === 'error') broke();
+    else gotMask(m);
+  };
+}
+function broke() {
+  failed = true; if (!waiting) return; waiting = false;
+  note('The person finder could not load. Check the internet connection and open the photo again, or paint the person in with Keep sharp.', { stay: true });
+  auto = new Uint8Array(w * h); setMask(auto.slice()); choose('sharp');
+}
+function gotMask(m) {
+  waiting = false; auto = m.mask; past = []; future = []; setMask(auto.slice());
+  if (m.cover < .005) { note('No person found. Paint over whatever should stay sharp.', { stay: false }); choose('sharp'); } else note('');
+}
+const offline = (async () => {
+  if (!('serviceWorker' in navigator)) return;
+  try {
+    await navigator.serviceWorker.register('sw.js');
+    if (!navigator.serviceWorker.controller) await Promise.race([new Promise(r => navigator.serviceWorker.addEventListener('controllerchange', r, { once: true })), new Promise(r => setTimeout(r, 6000))]);
+    navigator.storage?.persist?.().catch(() => {});
+  } catch (e) {}
+})();
+const started = offline.then(startWorker);
+
+/* The open photo */
+let file, bitmap, w, h, view, mask, auto, past = [], future = [];
+// Everything that undo can bring back, apart from the painted mask
+let S = { strength: 55, glow: 25, ground: 0, edge: 75, look: 'original', amount: 100, mine: {} };
+const blur = (() => { try { return new Blur(canvas); } catch (e) { return null; } })();
+async function open(f) {
+  if (!f) return;
+  if (!blur) return note('This browser is too old to blur photos. Try updating it, or use Chrome, Edge or Safari.', { stay: true });
+  note('Opening the photo…', { stay: true, bar: null });
+  let b;
+  try { b = await createImageBitmap(f).catch(() => viaImage(f)); }
+  catch (e) {
+    return note(/\.(cr2|cr3|nef|arw|dng|raf)$/i.test(f.name) ? 'That is a RAW file, which this app can’t open. Set the camera to JPEG, or RAW + JPEG, and use the JPEG.' : 'That file could not be opened as a photo. Try a JPEG or PNG.', { stay: true });
+  }
+  bitmap?.close(); bitmap = b; file = f;
+  const k = Math.min(1, 2048 / Math.max(b.width, b.height));
+  w = Math.max(1, Math.round(b.width * k)); h = Math.max(1, Math.round(b.height * k));
+  const c = scaled(b, w, h);
+  $('start').hidden = true; for (const id of ['stage', 'panel', 'save', 'another', 'undo', 'redo']) $(id).hidden = false; document.body.classList.add('editing');
+  S = { ...S, look: 'original', amount: 100, mine: {} }; paintControls();
+  blur.setPhoto(c, w, h); past = []; future = []; auto = new Uint8Array(w * h).fill(255); setMask(auto.slice());
+  choose('move'); fit();
+  if (failed) startWorker();
+  waiting = true; note(ready ? 'Finding the person…' : 'Getting the person finder ready. This is slower the first time.', { stay: true, bar: null });
+  const px = c.getContext('2d').getImageData(0, 0, w, h).data;
+  const mine = ++job; await started; if (mine === job) worker.postMessage({ id: mine, px, w, h }, [px.buffer]);
+}
+async function viaImage(f) {
+  const i = new Image(), url = URL.createObjectURL(f);
+  try { i.src = url; await i.decode(); return await createImageBitmap(scaled(i, i.naturalWidth, i.naturalHeight)); } finally { URL.revokeObjectURL(url); }
+}
+function scaled(b, w, h) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(b, 0, 0, w, h); return c;
+}
+function setMask(m) { mask = m; blur.setMask(m, w, h); buttons(); draw(); previews(); }
+
+/* Drawing */
+let queued = false, showOriginal = false, tool = 'move';
+const clamp = (k, v) => Math.round(Math.max(LOW[k], Math.min(100, v)));
+const fromLook = k => (LOOKS.find(l => l.id === S.look).set[k] || 0) * S.amount / 100;
+const value = k => clamp(k, fromLook(k) + (S.mine[k] || 0));
+const LOW = Object.fromEntries(GROUPS.flatMap(g => g.items.map(i => [i.id, i.low ?? -100])));
+const base = () => ({ strength: S.strength / 100, edge: S.edge / 100, glow: S.glow / 100, ground: S.ground / 100 });
+const settings = () => ({ ...base(), adjust: Object.fromEntries(CONTROLS.map(k => [k, value(k) / 100])) });
+function draw() {
+  if (queued || !mask) return; queued = true;
+  requestAnimationFrame(() => { queued = false; blur.draw({ ...settings(), original: showOriginal || waiting, tint: tool === 'move' || showOriginal || waiting ? 0 : 1 }); });
+}
+canvas.addEventListener('webglcontextlost', () => note('The browser ran out of memory. Reload the page and open the photo again.', { stay: true }));
+
+/* Zoom and move */
+function place() { canvas.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.s})`; canvas.style.imageRendering = view.s > 3 ? 'pixelated' : ''; }
+function fit() {
+  const W = stage.clientWidth, H = stage.clientHeight, s = Math.min((W - 24) / w, (H - 24) / h);
+  view = { s, x: (W - w * s) / 2, y: (H - h * s) / 2, min: s }; place();
+}
+function zoom(f, cx = stage.clientWidth / 2, cy = stage.clientHeight / 2) {
+  const s = Math.max(view.min * .8, Math.min(view.min * 16, view.s * f)); f = s / view.s;
+  view.x = cx - (cx - view.x) * f; view.y = cy - (cy - view.y) * f; view.s = s; place();
+}
+$('in').onclick = () => zoom(1.5); $('out').onclick = () => zoom(1 / 1.5); $('fit').onclick = fit;
+const resized = new ResizeObserver(() => { if (view && stage.clientWidth) fit(); }); resized.observe(stage);
+
+/* Brush */
+const TIPS = { move: 'Drag to move the photo. Pinch or scroll to zoom in on an edge.', sharp: 'Paint over anything that should be sharp. Red areas will be blurred.', soften: 'Paint over anything that should be blurred. Red areas will be blurred.' };
+function choose(t) {
+  tool = t; for (const k in TIPS) $(k).setAttribute('aria-pressed', k === t);
+  $('tip').textContent = TIPS[t]; stage.classList.toggle('brush', t !== 'move'); if (t === 'move') ring.hidden = true; draw();
+}
+for (const k in TIPS) $(k).onclick = () => choose(k);
+const brushR = () => { const v = +$('size').value / 100; return v * v * Math.max(w, h) * .12 * Math.min(1, view.min / view.s * 2) + 2; };
+function dab(x, y, r) {
+  const x0 = Math.max(0, Math.floor(x - r)), x1 = Math.min(w, Math.ceil(x + r) + 1), y0 = Math.max(0, Math.floor(y - r)), y1 = Math.min(h, Math.ceil(y + r) + 1);
+  if (x1 <= x0 || y1 <= y0) return;
+  const up = tool === 'sharp';
+  for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) {
+    const d = Math.hypot(i - x, j - y) / r; if (d >= 1) continue;
+    const t = d < .7 ? 1 : (1 - d) / .3, v = t * t * (3 - 2 * t) * 255, k = j * w + i;
+    mask[k] = up ? Math.max(mask[k], v) : Math.min(mask[k], 255 - v);
+  }
+  blur.patchMask(mask, w, x0, y0, x1 - x0, y1 - y0);
+}
+function line(a, b) {
+  const r = brushR(), n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / (r * .25)) || 1;
+  for (let i = 1; i <= n; i++) dab(a.x + (b.x - a.x) * i / n, a.y + (b.y - a.y) * i / n, r); draw();
+}
+function buttons() { $('undo').disabled = !past.length; $('redo').disabled = !future.length; }
+const now = () => ({ mask, S: { ...S, mine: { ...S.mine } } });
+function remember() { past.push(now()); if (past.length > 25) past.shift(); future = []; buttons(); }
+function restore(p) { S = p.S; paintControls(); if (p.mask !== mask) setMask(p.mask); buttons(); draw(); previews(); }
+function step(from, to) { if (!from.length || waiting || stroke || moving) return; to.push(now()); restore(from.pop()); }
+$('undo').onclick = () => step(past, future); $('redo').onclick = () => step(future, past);
+$('reset').onclick = () => { if (waiting) return; remember(); setMask(auto.slice()); };
+
+/* Fingers, pencil and mouse */
+const down = new Map(); let last, pinch, stroke = false;
+const at = e => { const r = stage.getBoundingClientRect(); return { sx: e.clientX - r.left, sy: e.clientY - r.top }; };
+const onPhoto = p => ({ x: (p.sx - view.x) / view.s, y: (p.sy - view.y) / view.s });
+function showRing(p, e) {
+  if (tool === 'move' || !view) return; const d = brushR() * view.s * 2;
+  ring.hidden = false; ring.style.width = ring.style.height = d + 'px'; ring.style.transform = `translate(${p.sx - d / 2}px,${p.sy - d / 2}px)`;
+}
+stage.addEventListener('pointerdown', e => {
+  if (!view || e.target.closest('.float')) return;
+  stage.setPointerCapture(e.pointerId); const p = at(e); down.set(e.pointerId, p); last = p;
+  if (down.size === 2) {
+    if (stroke) { stroke = false; restore(past.pop()); }
+    const [a, b] = [...down.values()]; pinch = { d: Math.hypot(a.sx - b.sx, a.sy - b.sy), x: (a.sx + b.sx) / 2, y: (a.sy + b.sy) / 2 };
+  } else if (down.size === 1 && tool !== 'move' && !waiting && e.button === 0) {
+    remember(); mask = mask.slice(); stroke = true; const q = onPhoto(p); dab(q.x, q.y, brushR()); draw();
+  }
+  showRing(p);
+});
+stage.addEventListener('pointermove', e => {
+  const p = at(e); if (e.target.closest?.('.float') && !down.size) { ring.hidden = true; return; }
+  showRing(p); if (!down.has(e.pointerId)) return;
+  down.set(e.pointerId, p);
+  if (down.size >= 2 && pinch) {
+    const [a, b] = [...down.values()], d = Math.hypot(a.sx - b.sx, a.sy - b.sy), x = (a.sx + b.sx) / 2, y = (a.sy + b.sy) / 2;
+    view.x += x - pinch.x; view.y += y - pinch.y; zoom(d / (pinch.d || 1), x, y); pinch = { d, x, y };
+  } else if (stroke) { line(onPhoto(last), onPhoto(p)); last = p; }
+  else if (!pinch) { view.x += p.sx - last.sx; view.y += p.sy - last.sy; last = p; place(); }
+});
+const lift = e => { down.delete(e.pointerId); if (!down.size) { if (stroke) previews(); stroke = false; pinch = null; } if (e.pointerType !== 'mouse') ring.hidden = true; };
+stage.addEventListener('pointerup', lift); stage.addEventListener('pointercancel', lift);
+stage.addEventListener('pointerleave', () => { if (!down.size) ring.hidden = true; });
+stage.addEventListener('wheel', e => { e.preventDefault(); if (view) { const p = at(e); zoom(Math.exp(-e.deltaY * .0015), p.sx, p.sy); showRing(p); } }, { passive: false });
+
+/* Before and after */
+const hold = on => { showOriginal = on; draw(); };
+$('before').addEventListener('pointerdown', () => hold(true));
+for (const t of ['pointerup', 'pointerleave', 'pointercancel', 'blur']) $('before').addEventListener(t, () => hold(false));
+$('before').addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); hold(true); } });
+$('before').addEventListener('keyup', () => hold(false));
+$('before').addEventListener('contextmenu', e => e.preventDefault());
+
+/* Sliders */
+let moving = false; // one drag of a slider is one step of undo
+const start = () => { if (!moving) { moving = true; remember(); } };
+const slid = el => el.addEventListener('change', () => { moving = false; previews(); });
+function fill(el) { const lo = +el.min, p = v => (v - lo) / (el.max - lo) * 100, z = p(0), v = p(+el.value); el.style.setProperty('--a', Math.min(z, v) + '%'); el.style.setProperty('--b', Math.max(z, v) + '%'); }
+let saved = {}; try { saved = JSON.parse(localStorage.getItem('soft-focus')) || {}; } catch (e) {}
+const keep = (k, v) => { saved[k] = v; try { localStorage.setItem('soft-focus', JSON.stringify(saved)); } catch (e) {} };
+const show = (id, v) => { const el = $(id); el.value = v; el.previousElementSibling.querySelector('output').textContent = v; fill(el); };
+for (const id of ['strength', 'glow', 'ground', 'edge']) {
+  if (Number.isFinite(saved[id])) S[id] = saved[id];
+  $(id).addEventListener('input', e => { start(); S[id] = +e.target.value; show(id, S[id]); keep(id, S[id]); draw(); }); slid($(id));
+}
+if (Number.isFinite(saved.size)) $('size').value = saved.size;
+$('size').addEventListener('input', e => { show('size', +e.target.value); keep('size', +e.target.value); });
+$('amount').addEventListener('input', e => { start(); S.amount = +e.target.value; paintControls(); draw(); }); slid($('amount'));
+
+/* Adjust */
+let group = GROUPS[0];
+$('groups').innerHTML = GROUPS.map(g => `<button data-g="${g.name}">${g.name}</button>`).join('');
+$('sliders').innerHTML = GROUPS.map(g => g.items.map(i => `<div class="row" data-g="${g.name}"><div class="top"><label for="${i.id}">${i.name}</label><button class="val" data-k="${i.id}" aria-label="Put ${i.name} back"></button></div><input type="range" id="${i.id}" min="${i.low ?? -100}" max="100" value="0"></div>`).join('')).join('');
+const HINT = 'Tap a number to put that slider back.';
+function openGroup(g) {
+  group = g; $('hint').textContent = HINT;
+  for (const b of $('groups').children) b.setAttribute('aria-pressed', b.dataset.g === g.name);
+  for (const d of $('sliders').children) d.hidden = d.dataset.g !== g.name;
+}
+for (const b of $('groups').children) b.onclick = () => openGroup(GROUPS.find(g => g.name === b.dataset.g));
+for (const g of GROUPS) for (const i of g.items) {
+  const el = $(i.id);
+  el.addEventListener('input', () => { start(); S.mine[i.id] = +el.value - fromLook(i.id); $('hint').textContent = i.name + ': ' + i.hint; paintControls(); draw(); }); slid(el);
+  el.addEventListener('focus', () => { $('hint').textContent = i.name + ': ' + i.hint; });
+  document.querySelector(`[data-k="${i.id}"]`).onclick = () => { remember(); if (Math.round(S.mine[i.id] || 0)) delete S.mine[i.id]; else S.mine[i.id] = -fromLook(i.id); paintControls(); draw(); previews(); };
+}
+$('clear').onclick = () => { remember(); S.mine = {}; paintControls(); draw(); previews(); };
+function paintControls() {
+  for (const id of ['strength', 'glow', 'ground', 'edge', 'amount']) show(id, S[id]);
+  for (const k in LOW) { const v = value(k), b = document.querySelector(`[data-k="${k}"]`); $(k).value = v; fill($(k)); b.textContent = v; b.disabled = !v && !Math.round(S.mine[k] || 0); }
+  for (const b of $('groups').children) b.classList.toggle('on', GROUPS.find(g => g.name === b.dataset.g).items.some(i => value(i.id)));
+  const changed = Object.values(S.mine).some(v => Math.round(v));
+  $('clear').disabled = !changed; $('clear').textContent = S.look === 'original' ? 'Reset all adjustments' : 'Go back to the plain look';
+  $('amountRow').hidden = S.look === 'original';
+  for (const b of $('looks').children) b.setAttribute('aria-pressed', b.dataset.l === S.look);
+}
+
+/* Looks, each previewed on the open photo */
+$('looks').innerHTML = LOOKS.map(l => `<button data-l="${l.id}"><canvas></canvas>${l.name}</button>`).join('');
+for (const b of $('looks').children) b.onclick = () => { if (b.dataset.l === S.look) return; remember(); S.look = b.dataset.l; S.amount = 100; paintControls(); draw(); };
+let mini, stale = true, later;
+function previews() { stale = true; clearTimeout(later); if (!$('lookPage').hidden) later = setTimeout(drawPreviews, 120); }
+function drawPreviews() {
+  if (!stale || !mask || waiting) return; stale = false;
+  try {
+    mini ||= new Blur(document.createElement('canvas'));
+    const k = 260 / Math.min(w, h), W = Math.round(w * k), H = Math.round(h * k), m = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) m[y * W + x] = mask[Math.min(h - 1, (y + .5) / k | 0) * w + Math.min(w - 1, (x + .5) / k | 0)];
+    if (mini.from !== bitmap) { mini.setPhoto(scaled(bitmap, W, H), W, H); mini.from = bitmap; }
+    mini.setMask(m, W, H);
+    // Crop to the face: just below the top of whoever was found
+    let top = m.findIndex(v => v > 128), side = Math.min(W, H) * .72, sum = 0, n = 0;
+    top = top < 0 ? H * .1 : Math.floor(top / W);
+    for (let y = Math.floor(top); y < Math.min(H, top + H * .2); y++) for (let x = 0; x < W; x++) if (m[y * W + x] > 128) { sum += x; n++; }
+    const cx = Math.max(0, Math.min(W - side, (n ? sum / n : W / 2) - side / 2)), cy = Math.max(0, Math.min(H - side, top - side * .1));
+    for (const b of $('looks').children) {
+      const set = LOOKS.find(l => l.id === b.dataset.l).set, c = b.querySelector('canvas');
+      mini.draw({ ...base(), adjust: Object.fromEntries(CONTROLS.map(k => [k, clamp(k, (set[k] || 0) + (S.mine[k] || 0)) / 100])) });
+      c.width = c.height = 260; c.getContext('2d').drawImage(mini.canvas, cx, cy, side, side, 0, 0, 260, 260);
+    }
+  } catch (e) { mini = null; }
+}
+
+/* Tabs */
+const TABS = ['blur', 'look', 'adjust'];
+function openTab(t) {
+  for (const k of TABS) { $(k + 'Page').hidden = k !== t; $(k + 'Tab').setAttribute('aria-selected', k === t); $(k + 'Tab').tabIndex = k === t ? 0 : -1; }
+  if (t !== 'blur') choose('move'); if (t === 'look') drawPreviews();
+}
+TABS.forEach((t, i) => { $(t + 'Tab').onclick = () => openTab(t); $(t + 'Tab').onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: 2 }[e.key]; if (d) { const n = TABS[(i + d) % 3]; openTab(n); $(n + 'Tab').focus(); } }; });
+
+/* Save at full size */
+async function render() {
+  // iPads refuse canvases over about 16.7 million pixels
+  const k = Math.min(1, Math.sqrt(16.7e6 / (bitmap.width * bitmap.height)), 8192 / Math.max(bitmap.width, bitmap.height));
+  const W = Math.floor(bitmap.width * k), H = Math.floor(bitmap.height * k), big = new Blur(document.createElement('canvas'));
+  try {
+    big.setPhoto(k < 1 ? scaled(bitmap, W, H) : bitmap, W, H); big.setMask(mask, w, h); big.draw({ ...settings(), once: true });
+    if (big.gl.isContextLost()) throw new Error('memory');
+    return await new Promise((ok, no) => big.canvas.toBlob(b => b ? ok(b) : no(new Error('memory')), 'image/jpeg', .95));
+  } finally { big.free(); }
+}
+$('save').onclick = async () => {
+  if (waiting) return note('Still finding the person. Try again in a moment.');
+  $('save').disabled = true; note('Making the full-size photo…', { stay: true, bar: null });
+  await new Promise(r => setTimeout(r, 50));
+  try {
+    const blob = await render(), name = file.name.replace(/\.[^.]*$/, '') + '-edited.jpg';
+    note('');
+    const out = new File([blob], name, { type: 'image/jpeg' });
+    if (matchMedia('(pointer:coarse)').matches) {
+      // Phones and iPads: the share sheet is the way into Photos, and it needs a fresh tap
+      const can = navigator.canShare?.({ files: [out] });
+      URL.revokeObjectURL($('result').src); $('result').src = URL.createObjectURL(blob);
+      $('share').hidden = !can; $('close').classList.toggle('main', !can);
+      $('how').textContent = can ? 'Tap Save or share, then choose Save Image to put it in Photos.' : 'Press and hold the photo, then choose Save to Photos.';
+      $('share').onclick = async () => { try { await navigator.share({ files: [out] }); $('keep').close(); } catch (e) { if (e.name !== 'AbortError') { $('share').hidden = true; $('how').textContent = 'Press and hold the photo, then choose Save to Photos.'; } } };
+      $('keep').showModal();
+    } else {
+      const a = document.createElement('a'), url = URL.createObjectURL(blob); a.href = url; a.download = name; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60000); note('Saved as ' + name + ' in your downloads.');
+    }
+  } catch (e) { note('The full-size photo could not be made. Close other tabs and try again.', { stay: true }); }
+  finally { $('save').disabled = false; }
+};
+$('close').onclick = () => $('keep').close();
+
+/* Opening files and shortcuts */
+for (const id of ['file1', 'file2']) $(id).addEventListener('change', e => { open(e.target.files[0]); e.target.value = ''; });
+addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('drag'); });
+addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('drag'); });
+addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('drag'); open(e.dataTransfer.files[0]); });
+addEventListener('keydown', e => {
+  if (!mask || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z') return;
+  e.preventDefault(); e.shiftKey ? step(future, past) : step(past, future);
+});
+choose('move'); openGroup(GROUPS[0]); show('size', +$('size').value); paintControls(); openTab('blur');
+</script>
+</body>
+</html>
