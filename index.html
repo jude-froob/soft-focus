@@ -217,7 +217,7 @@ function broke() {
   auto = new Uint8Array(w * h); setMask(auto.slice()); choose('sharp');
 }
 function gotMask(m) {
-  waiting = false; auto = m.mask; past = []; future = []; setMask(auto.slice());
+  waiting = false; auto = m.mask; light = findLight(); past = []; future = []; setMask(auto.slice());
   if (m.cover < .005) { note('No person found. Paint over whatever should stay sharp.', { stay: false }); choose('sharp'); } else note('');
 }
 const offline = (async () => {
@@ -231,7 +231,7 @@ const offline = (async () => {
 const started = offline.then(startWorker);
 
 /* The open photo */
-let file, bitmap, w, h, view, mask, auto, past = [], future = [];
+let file, bitmap, w, h, view, mask, auto, light = [.5, 0], past = [], future = [];
 // Everything that undo can bring back, apart from the painted mask
 let S = { strength: 55, glow: 25, ground: 0, edge: 75, look: 'original', amount: 100, mine: {} };
 const blur = (() => { try { return new Blur(canvas); } catch (e) { return null; } })();
@@ -250,7 +250,7 @@ async function open(f) {
   const c = scaled(b, w, h);
   $('start').hidden = true; for (const id of ['stage', 'panel', 'save', 'another', 'undo', 'redo']) $(id).hidden = false; document.body.classList.add('editing');
   S = { ...S, look: 'original', amount: 100, mine: {} }; paintControls();
-  blur.setPhoto(c, w, h); past = []; future = []; auto = new Uint8Array(w * h).fill(255); setMask(auto.slice());
+  blur.setPhoto(c, w, h); past = []; future = []; light = [.5, 0]; auto = new Uint8Array(w * h).fill(255); setMask(auto.slice());
   choose('move'); fit();
   if (failed) startWorker();
   waiting = true; note(ready ? 'Finding the person…' : 'Getting the person finder ready. This is slower the first time.', { stay: true, bar: null });
@@ -265,6 +265,17 @@ function scaled(b, w, h) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(b, 0, 0, w, h); return c;
 }
+// Where the sun glow should come from: the middle of the brightest background in the upper part of the photo
+function findLight() {
+  const W = 64, H = Math.max(1, Math.round(64 * h / w)), px = scaled(bitmap, W, H).getContext('2d').getImageData(0, 0, W, H).data;
+  let sx = 0, sy = 0, t = 0;
+  for (let y = 0; y < H * .6; y++) for (let x = 0; x < W; x++) {
+    if (auto[Math.floor((y + .5) / H * h) * w + Math.floor((x + .5) / W * w)] > 128) continue;
+    const i = (y * W + x) * 4, v = ((px[i] * .3 + px[i + 1] * .59 + px[i + 2] * .11) / 255) ** 6;
+    sx += (x + .5) / W * v; sy += (y + .5) / H * v; t += v;
+  }
+  return t > 1e-6 ? [sx / t, Math.min(sy / t, .3)] : [.5, 0];
+}
 function setMask(m) { mask = m; blur.setMask(m, w, h); buttons(); draw(); previews(); }
 
 /* Drawing */
@@ -273,7 +284,7 @@ const clamp = (k, v) => Math.round(Math.max(LOW[k], Math.min(100, v)));
 const fromLook = k => (LOOKS.find(l => l.id === S.look).set[k] || 0) * S.amount / 100;
 const value = k => clamp(k, fromLook(k) + (S.mine[k] || 0));
 const LOW = Object.fromEntries(GROUPS.flatMap(g => g.items.map(i => [i.id, i.low ?? -100])));
-const base = () => ({ strength: S.strength / 100, edge: S.edge / 100, glow: S.glow / 100, ground: S.ground / 100 });
+const base = () => ({ strength: S.strength / 100, edge: S.edge / 100, glow: S.glow / 100, ground: S.ground / 100, light });
 const settings = () => ({ ...base(), adjust: Object.fromEntries(CONTROLS.map(k => [k, value(k) / 100])) });
 function draw() {
   if (queued || !mask) return; queued = true;

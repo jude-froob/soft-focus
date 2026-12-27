@@ -1,6 +1,6 @@
 // Keeps a copy of the app on the device, so it opens without internet.
 // Change VERSION whenever any file changes. Change BIG only when ort.wasm or portrait.onnx changes: they are a large download.
-const VERSION = 'soft-focus-1', BIG = 'soft-focus-big-1';
+const VERSION = 'soft-focus-2', BIG = 'soft-focus-big-1';
 const FILES = ['./', 'blur.js', 'looks.js', 'worker.js', 'ort.mjs', 'font.woff2', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-180.png'];
 const isBig = url => /\/(ort\.wasm|portrait\.onnx)$/.test(url.pathname);
 

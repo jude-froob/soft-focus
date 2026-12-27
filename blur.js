@@ -50,8 +50,8 @@ const AREA = HEAD + `void main(){ vec2 z=vec2(textureSize(img,0)); float lod=log
     s+=dot(textureLod(img,uv+q*d,max(lod,0.)).rgb,vec3(.3,.59,.11))*w; t+=w; }
   o=vec4(vec3(s/t),1); }`;
 // 7. Light and colour. Every control is 0 when untouched, and 0 changes nothing
-export const CONTROLS = ['exposure','brilliance','highlights','shadows','contrast','brightness','blackpoint','saturation','vibrance','warmth','tint','sharpness','definition','noise','vignette','cool','golden','fade','grain'];
-const GRADE = HEAD + `uniform sampler2D area; uniform float overlay, unit; uniform vec2 size;
+export const CONTROLS = ['exposure','brilliance','highlights','shadows','contrast','brightness','blackpoint','saturation','vibrance','warmth','tint','sharpness','definition','noise','vignette','cool','golden','fade','grain','sun','haze','backdrop','greens'];
+const GRADE = HEAD + `uniform sampler2D area; uniform float overlay, unit; uniform vec2 size, light;
 uniform float ${CONTROLS.filter(k => k !== 'noise').join(',')};
 const vec3 Y=vec3(.3,.59,.11);
 float lum(vec3 c){ return dot(c,Y); }
@@ -65,12 +65,12 @@ void main(){
   if(sharpness>0.){ vec2 d=unit*1.1/size; float m=0.;
     for(int y=-1;y<2;y++)for(int x=-1;x<2;x++) m+=lum(texture(img,uv+vec2(x,y)*d).rgb)*(2.-abs(float(x)))*(2.-abs(float(y)));
     c+=clamp((l-m/16.)*sharpness*2.6,-.18,.18); }
-  float def=definition+brilliance*.25;
+  float person=keep(uv), def=definition+brilliance*.25;
   c+=clamp((l-near)*def*.55,-.16,.16)*(1.-pow(abs(2.*l-1.),3.));
   float sh=shadows+brilliance*.55, hi=highlights-brilliance*.4;
   vec3 x=pow(max(c,0.),vec3(2.2));
   x*=exp2(sh*1.5*(1.-smoothstep(0.,.62,base))+hi*.95*smoothstep(.38,1.,base));
-  x*=exp2(exposure*1.6);
+  x*=exp2(exposure*1.6-backdrop*2.2*(1.-person));
   float b0=lum(x); x*=vec3(1.+.34*warmth+.09*tint,1.+.03*warmth-.13*tint,1.-.36*warmth+.09*tint); x*=b0/max(lum(x),1e-5);
   vec3 roll=mix(x,.7+.3*(1.-exp(-(x-.7)/.3)),step(.7,x));
   float push=max(0.,exposure)+max(0.,sh)*.5+max(0.,hi)*.6;
@@ -81,10 +81,22 @@ void main(){
   c=contrast>0.?mix(c,c*c*(3.-2.*c),contrast*.95):mix(c,.5+(c-.5)*.5,-contrast);
   l=lum(c); float chroma=max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b));
   c=l+(c-l)*max(0.,1.+saturation)*(1.+vibrance*(vibrance>0.?1.1*(1.-chroma)*(1.-.65*sk):.8*(1.-.4*sk)));
-  c=clamp(c,0.,1.); l=lum(c);
+  c=clamp(c,0.,1.);
+  // Grass and leaves: green moves to a dark olive. Skin, blue and white have no green to move
+  float leaf=smoothstep(.04,.3,(c.g-min(c.r,c.b))/max(c.g,.02))*smoothstep(-.12,.06,(c.g-c.r)/max(c.g,.02))*smoothstep(-.02,.12,(c.g-c.b)/max(c.g,.02));
+  c=mix(c,vec3(mix(c.r,c.g,.8)*.86,c.g*.76,min(c.b,c.g*.45)*.8),leaf*greens);
+  l=lum(c);
   c+=cool*vec3(-.13,.025,.1)*pow(1.-l,1.6)*(.25+.75*smoothstep(0.,.2,l))*(1.-.75*sk);
   c+=golden*vec3(.1,.035,-.12)*pow(l,1.3)*(1.-.35*sk);
   c=mix(c,c*.8+vec3(.105,.1,.11),fade);
+  // Light in the air: "light" is where the photo is brightest behind the people
+  vec2 wide=size/max(size.x,size.y), to=(light-uv)*wide; float d2=dot(to,to), near_=exp(-d2*5.);
+  if(haze>0.) c=mix(c,vec3(.42,.3,.09)+mix(c,vec3(lum(c)),.35)*vec3(.44,.43,.36),haze*mix(1.,.85,person)*(.8+.2*near_));
+  if(sun>0.){
+    c=1.-(1.-clamp(c,0.,1.))*(1.-sun*vec3(.8,.55,.25)*(.75*exp(-d2*9.)+.25*exp(-sqrt(d2)*2.6))*mix(1.,.45,person));
+    // A bright rim where a person's outline faces the light
+    vec2 dir=to/max(length(to),1e-3)/wide; float open_=0.; for(int i=1;i<7;i++) open_+=1.-keep(uv+dir*float(i)*.002);
+    c+=sun*person*pow(open_/6.,1.4)*vec3(1.,.66,.3)*(.12+lum(c))*.8; }
   vec2 v=(uv-.5)*size/max(size.x,size.y)*vec2(1); vec2 half_=.5*size/max(size.x,size.y);
   float far=smoothstep(.35,1.05,length(v/mix(half_,vec2(length(half_)*.7071),.4))*.8);
   c=vignette>0.?c*(1.-.8*vignette*far):mix(c,vec3(1),-.6*vignette*far);
@@ -151,8 +163,8 @@ export class Blur {
     }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
-  // strength, edge, glow, ground: 0..1. adjust: { exposure: -1..1, ... }, see CONTROLS
-  draw({ strength, edge, glow, ground, adjust = {}, original = false, tint = 0, once = false }) {
+  // strength, edge, glow, ground: 0..1. light: where the sun glow comes from, 0..1 across and down. adjust: { exposure: -1..1, ... }, see CONTROLS
+  draw({ strength, edge, glow, ground, light = [.5, 0], adjust = {}, original = false, tint = 0, once = false }) {
     const gl = this.gl, T = this.tex, long = Math.max(this.w, this.h), e = .06 + edge * .44, unit = Math.max(1, long / 2048);
     const radius = Math.pow(strength, 1.5) * long * .045, noise = original ? 0 : adjust.noise || 0;
     const key = [strength, edge, glow, ground].join();
@@ -187,7 +199,7 @@ export class Blur {
       this.joined = joined;
     }
     const values = {}; for (const k of CONTROLS) if (k !== 'noise') values[k] = original ? 0 : adjust[k] || 0;
-    this.pass('GRADE', null, { img: noise ? T.clean : T.join, mask: T.mask, area: T.area }, { edge: e, unit, size: [this.w, this.h], overlay: tint, ...values });
+    this.pass('GRADE', null, { img: noise ? T.clean : T.join, mask: T.mask, area: T.area }, { edge: e, unit, light, size: [this.w, this.h], overlay: tint, ...values });
   }
   drop(...names) { for (const n of names) { this.gl.deleteTexture(this.tex[n]); delete this.tex[n]; } }
   free() { this.gl.getExtension('WEBGL_lose_context')?.loseContext(); this.canvas.width = this.canvas.height = 1; }
