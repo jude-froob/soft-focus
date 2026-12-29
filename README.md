@@ -18,6 +18,7 @@ After changing any file, change `VERSION` in `sw.js`, so that devices that alrea
 | `areas.js` | Circles, lines, brushes and the people as areas with settings of their own |
 | `worker.js` | Finds the people in a photo |
 | `sw.js` | Keeps a copy on the device so it works offline |
+| `eraser-trial.html`, `eraser-worker.js` | A trial of an object eraser, on a page of its own and not part of the app yet |
 
 ## Other people's work used here
 
@@ -25,6 +26,7 @@ After changing any file, change `VERSION` in `sw.js`, so that devices that alrea
 | --- | --- | --- |
 | `portrait.onnx` | [MODNet](https://github.com/ZHKKKe/MODNet) by Zhanghan Ke and others, converted to 16-bit ONNX by [Xenova](https://huggingface.co/Xenova/modnet) | Apache 2.0 |
 | `people.onnx` | RTMDet-Ins tiny from [MMDetection](https://github.com/open-mmlab/mmdetection) by OpenMMLab, converted to 16-bit ONNX in [ptmaker-seg-rtmdet](https://www.npmjs.com/package/ptmaker-seg-rtmdet) | Apache 2.0 |
+| `eraser.onnx` | big-lama from [LaMa](https://github.com/advimman/lama) by Samsung Research, rebuilt as a simpler 512 x 512 ONNX graph with 8-bit weights | Apache 2.0 |
 | `ort.mjs`, `ort.wasm` | [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) 1.31.1 by Microsoft | MIT |
 | `font.woff2` | [Instrument Sans](https://github.com/Instrument/instrument-sans) | SIL Open Font License 1.1 |
 

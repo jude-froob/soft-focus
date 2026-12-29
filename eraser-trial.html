@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Object eraser (trial)</title>
+<meta name="description" content="A trial of the Soft Focus object eraser. Photos stay on your device.">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'">
+<link rel="icon" href="icons/icon-192.png">
+<meta name="theme-color" content="#292929">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+@font-face{font-family:"Instrument Sans";src:url(font.woff2) format("woff2");font-weight:400 700;font-display:swap}
+:root{color-scheme:dark;--room:#1d1d1d;--bench:#292929;--line:#454545;--ink:#f3f1ee;--dim:#bcb8b2;--lamp:#ff5a47}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--room);color:var(--ink);font:500 16px/1.45 "Instrument Sans",system-ui,sans-serif;overflow:hidden;
+  display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) 320px;grid-template-areas:"top top" "stage panel";
+  padding:env(safe-area-inset-top,0) env(safe-area-inset-right,0) env(safe-area-inset-bottom,0) env(safe-area-inset-left,0)}
+[hidden]{display:none!important}
+button,.file{font:inherit;color:var(--ink);background:var(--bench);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 16px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+button:hover,.file:hover{border-color:var(--dim)}
+button:disabled{opacity:.4;cursor:default}
+.main{background:var(--lamp);border-color:var(--lamp);color:#1a0906;font-weight:600}
+:focus-visible,.file:focus-within{outline:3px solid var(--ink);outline-offset:2px}
+.file input{position:absolute;opacity:0;width:1px;height:1px}
+header{grid-area:top;display:flex;gap:10px;align-items:center;padding:10px 16px;background:var(--bench)}
+h1{font-size:20px;font-weight:600;margin:0 auto 0 0;white-space:nowrap}
+#stage{grid-area:stage;position:relative;overflow:hidden;touch-action:none;background:#181818}
+#photo{position:absolute;left:0;top:0;transform-origin:0 0;touch-action:none}
+#stage.brush #photo,#stage.brush{cursor:none}
+#ring{position:absolute;left:0;top:0;border:2px solid #fff;box-shadow:0 0 0 1px #000,inset 0 0 0 1px #000;border-radius:50%;pointer-events:none}
+.float{position:absolute;bottom:14px;display:flex;gap:8px}
+.float button{background:#292929e6}
+#zoom{left:14px}#zoom button{min-width:44px;padding:0 12px}
+#compare{right:14px}
+#note{position:absolute;left:50%;top:16px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);background:var(--ink);color:#1d1d1d;border-radius:8px;padding:10px 16px;text-align:center}
+#note progress{display:block;width:100%;height:6px;margin-top:8px;accent-color:#d2321f}
+#panel{grid-area:panel;background:var(--bench);border-left:1px solid var(--line);display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+.page{overflow:auto;padding:18px 20px 24px;overscroll-behavior:contain}
+.page section+section{margin-top:22px;padding-top:20px;border-top:1px solid var(--line)}
+h2{font-size:17px;font-weight:600;margin:0 0 12px}
+.row{display:block;margin-bottom:12px}
+output{color:var(--dim);font-variant-numeric:tabular-nums}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:36px;margin:0;background:none;touch-action:pan-y;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:3px;background:linear-gradient(90deg,#666 var(--a,0%),var(--lamp) var(--a,0%) var(--b,50%),#666 var(--b,50%))}
+input[type=range]::-moz-range-track{height:5px;border-radius:3px;background:linear-gradient(90deg,#666 var(--a,0%),var(--lamp) var(--a,0%) var(--b,50%),#666 var(--b,50%))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;margin-top:-10px;border-radius:50%;background:var(--ink);border:0;box-shadow:0 1px 3px #0008}
+input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:var(--ink);border:0}
+.tools{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px;margin-bottom:14px}
+.tools button{padding:0 2px;font-size:15px}
+.icon{padding:0;width:44px}.icon svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tools [aria-pressed=true]{background:var(--ink);color:#1d1d1d;border-color:var(--ink)}
+.pair{display:flex;gap:8px;flex-wrap:wrap}.pair button{flex:1 0 auto;white-space:nowrap}
+p{margin:0 0 12px;color:var(--dim);font-weight:400}
+#start{grid-row:2;grid-column:1/-1;position:relative;overflow:hidden;background:#20302f}
+#hello{position:absolute;left:max(6vw,20px);bottom:max(7vh,24px);max-width:400px}
+#hello h2{font-size:clamp(34px,5vw,50px);line-height:1.05;margin:0 0 14px;text-wrap:balance}
+#hello p{color:var(--ink);max-width:34ch;font-size:17px}
+#hello .file{font-size:18px;min-height:54px;padding:0 26px}
+body.drag #start,body.drag #stage{outline:4px dashed var(--lamp);outline-offset:-12px}
+dialog{background:var(--bench);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:20px;width:min(560px,calc(100vw - 32px));max-height:calc(100% - 32px)}
+dialog::backdrop{background:#000b}
+dialog img{display:block;max-width:100%;max-height:55vh;margin:0 auto 16px;-webkit-touch-callout:default}
+@media(max-width:600px),(orientation:portrait){
+  body{grid-template:auto minmax(0,1fr) minmax(0,min(41%,430px))/minmax(0,1fr);grid-template-areas:"top" "stage" "panel"}
+  #start{grid-row:2/4;background:#1d1d1d}#start svg{height:calc(100% - 300px)}#hello{bottom:auto;top:calc(100% - 276px)}#hello h2{font-size:34px}
+  #panel{border-left:0;border-top:1px solid var(--line)}
+  .page{padding:14px 18px 20px}
+  #blurPage:not([hidden]),.list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 28px;align-items:start}
+  .page section+section{margin:0;padding:0;border:0}
+}
+@media(min-width:601px) and (orientation:portrait){#groups{grid-template-columns:repeat(6,1fr)}.wheel{max-width:130px}}
+@media(max-width:600px){
+  #blurPage:not([hidden]),.list{grid-template-columns:minmax(0,1fr)}
+  #blurPage section+section{margin-top:12px;padding-top:14px;border-top:1px solid var(--line)}
+  header{padding:8px 12px;gap:8px}h1{font-size:17px}body.editing h1{position:absolute;opacity:0;pointer-events:none}body.editing #save{margin-left:auto}
+  header button,header .file{padding:0 12px}header .icon{padding:0}
+  .float{bottom:8px}#zoom{left:8px}#compare{right:8px}#hello{right:20px}
+}
+@media(orientation:landscape) and (max-height:520px) and (min-width:601px){
+  body{grid-template-columns:minmax(0,1fr) 290px}
+  header{padding:4px 12px}.page{padding:12px 16px 16px}.tabs button{min-height:44px}
+  #hello h2{font-size:30px}#hello{bottom:20px;max-width:46vw}.float{bottom:6px}
+}
+body{-webkit-tap-highlight-color:transparent;background:var(--bench)}
+#stage,#panel{overscroll-behavior:none}
+body .top{display:flex;justify-content:space-between;align-items:center}.row{margin-bottom:12px}
+#view{position:absolute;left:0;top:0;transform-origin:0 0}#view canvas{position:absolute;left:0;top:0;width:100%;height:100%}#mark{opacity:.55}
+#stage.brush{cursor:none}.tag{font-size:14px;font-weight:600;color:#1a0906;background:var(--lamp);border-radius:6px;padding:1px 8px;margin-left:8px;vertical-align:2px}
+#panel{display:block;overflow:auto;padding:18px 20px 24px}#erase{width:100%;min-height:54px;font-size:18px;margin-bottom:14px}
+#start{display:grid;place-items:center;background:#20302f}#hello{position:static;padding:24px;max-width:520px}
+@media(max-width:600px){h1{position:static!important;opacity:1!important}body.editing h1{position:absolute!important;opacity:0!important}header button,header .file{white-space:nowrap}}
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="word">Object eraser</span><span class="tag">Trial</span></h1>
+  <button class="icon" id="undo" aria-label="Undo" disabled hidden><svg viewBox="0 0 24 24"><path d="M8 5L4 9l4 4M4 9h10a6 6 0 010 12H9"/></svg></button>
+  <button class="icon" id="redo" aria-label="Redo" disabled hidden><svg viewBox="0 0 24 24"><path d="M16 5l4 4-4 4M20 9H10a6 6 0 000 12h5"/></svg></button>
+  <label class="file" id="another" hidden><input type="file" id="file2" accept="image/*">Open photo</label>
+  <button class="main" id="save" hidden>Save photo</button>
+</header>
+<main id="start"><div id="hello">
+  <h2>Brush over it. Make it disappear.</h2>
+  <p>This is a trial of the object eraser, separate from Soft Focus. Your photos stay on this device.</p>
+  <p>The first use downloads about 66 MB, so Wi-Fi is best.</p>
+  <label class="file main"><input type="file" id="file1" accept="image/*">Open a photo</label>
+</div></main>
+<main id="stage" hidden>
+  <div id="view"><canvas id="photo"></canvas><canvas id="mark"></canvas></div><div id="ring" hidden></div>
+  <div class="float" id="zoom"><button id="out" aria-label="Zoom out">−</button><button id="fit">Fit</button><button id="in" aria-label="Zoom in">+</button></div>
+  <div class="float" id="compare"><button id="hold">Hold for original</button></div>
+</main>
+<div id="note" role="status" hidden><span></span><progress max="1"></progress></div>
+<aside id="panel" hidden>
+  <button class="main" id="erase" disabled>Erase</button>
+  <div class="tools" id="tools"><button data-t="paint" aria-pressed="true">Brush</button><button data-t="rub" aria-pressed="false">Rub out</button><button data-t="move" aria-pressed="false">Move photo</button></div>
+  <div class="row"><div class="top"><label for="size">Brush size</label><output id="sizeOut"></output></div><input type="range" id="size" min="1" max="100" value="35"></div>
+  <p id="tip"></p>
+</aside>
+<dialog id="keep"><img id="result" alt="Your finished photo"><p id="how"></p><div class="pair"><button class="main" id="share">Save or share</button><button id="close">Done</button></div></dialog>
+<script type="module">
+const $ = id => document.getElementById(id), photo = $('photo'), mark = $('mark'), stage = $('stage'), ring = $('ring');
+const pen = photo.getContext('2d', { willReadFrequently: false }), ink = mark.getContext('2d', { willReadFrequently: true });
+let name = '', view, tool = 'paint', busy = false, painted = false, past = [], future = [], noteTimer;
+
+function note(text, { stay = false, bar } = {}) {
+  clearTimeout(noteTimer); const n = $('note'), p = n.querySelector('progress'); n.hidden = !text; n.querySelector('span').textContent = text;
+  p.hidden = bar === undefined; if (bar == null) p.removeAttribute('value'); else p.value = bar;
+  if (text && !stay) noteTimer = setTimeout(() => { n.hidden = true; }, 5000);
+}
+
+/* The eraser, in the background */
+let worker, ready = false, jobs = new Map(), job = 0;
+function begin() {
+  if (worker) return; worker = new Worker('eraser-worker.js', { type: 'module' });
+  worker.onmessage = ({ data: m }) => {
+    if (m.type === 'progress') { if (busy && !ready) note('Getting the eraser ready. This is slower the first time.', { stay: true, bar: m.value }); }
+    else if (m.type === 'ready') { ready = true; if (busy) note('Erasing… this can take up to half a minute.', { stay: true, bar: null }); }
+    else if (jobs.has(m.id)) { const j = jobs.get(m.id); jobs.delete(m.id); m.type === 'filled' ? j.ok(m) : j.no(new Error(m.message)); }
+  };
+  worker.onerror = e => { for (const j of jobs.values()) j.no(new Error(e.message || 'stopped')); jobs.clear(); worker.terminate(); worker = null; ready = false; };
+  worker.postMessage({ type: 'load' });
+}
+const fill = d => new Promise((ok, no) => { begin(); const id = ++job; jobs.set(id, { ok, no }); worker.postMessage({ ...d, id }, [d.px.buffer, d.hole.buffer]); });
+
+/* Opening */
+async function open(f) {
+  if (!f || busy) return;
+  let b; note('Opening the photo…', { stay: true, bar: null });
+  try { b = await createImageBitmap(f).catch(async () => { const i = new Image(), u = URL.createObjectURL(f); try { i.src = u; await i.decode(); return i; } finally { setTimeout(() => URL.revokeObjectURL(u), 1000); } }); }
+  catch { return note('This file could not be opened. Try a JPEG or PNG photo.'); }
+  const W = b.naturalWidth || b.width, H = b.naturalHeight || b.height, k = Math.min(1, Math.sqrt(16.7e6 / (W * H)), 8192 / Math.max(W, H)); // iPads refuse bigger canvases
+  photo.width = Math.floor(W * k); photo.height = Math.floor(H * k); pen.imageSmoothingQuality = 'high'; pen.drawImage(b, 0, 0, photo.width, photo.height); b.close?.();
+  const m = Math.min(1, 2048 / Math.max(photo.width, photo.height)); mark.width = Math.round(photo.width * m); mark.height = Math.round(photo.height * m);
+  name = f.name; past = []; future = []; painted = false;
+  $('start').hidden = true; for (const i of ['stage', 'panel', 'undo', 'redo', 'another', 'save']) $(i).hidden = false; document.body.classList.add('editing');
+  fit(); choose('paint'); buttons(); note(''); begin();
+}
+for (const i of ['file1', 'file2']) $(i).onchange = e => { open(e.target.files[0]); e.target.value = ''; };
+addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('drag'); });
+addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('drag'); });
+addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('drag'); open(e.dataTransfer.files[0]); });
+
+/* Looking around */
+function place() { const v = $('view'); v.style.width = photo.width + 'px'; v.style.height = photo.height + 'px'; v.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.s})`; }
+function fit() { const r = stage.getBoundingClientRect(), s = Math.min((r.width - 24) / photo.width, (r.height - 24) / photo.height); view = { s, min: s, x: (r.width - photo.width * s) / 2, y: (r.height - photo.height * s) / 2 }; place(); }
+function zoom(x, y, k) { const s = Math.max(view.min * .8, Math.min(view.min * 24, view.s * k)); view.x = x - (x - view.x) * s / view.s; view.y = y - (y - view.y) * s / view.s; view.s = s; place(); }
+$('fit').onclick = fit; $('in').onclick = () => zoom(stage.clientWidth / 2, stage.clientHeight / 2, 1.5); $('out').onclick = () => zoom(stage.clientWidth / 2, stage.clientHeight / 2, 1 / 1.5);
+addEventListener('resize', () => { if (view) fit(); });
+stage.addEventListener('wheel', e => { e.preventDefault(); const p = at(e); zoom(p.x, p.y, Math.exp(-e.deltaY * .0015)); }, { passive: false });
+const at = e => { const r = stage.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+
+/* Brushing. The size stays the same on screen, so zooming in gives a finer brush */
+const radius = () => 4 + ($('size').value / 100) ** 1.6 * 90;
+function dab(a, b) {
+  const k = mark.width / photo.width / view.s, p = q => [(q.x - view.x) * k, (q.y - view.y) * k];
+  ink.globalCompositeOperation = tool === 'rub' ? 'destination-out' : 'source-over'; ink.strokeStyle = '#ff3b2a'; ink.lineCap = ink.lineJoin = 'round'; ink.lineWidth = radius() * 2 * k;
+  ink.beginPath(); ink.moveTo(...p(a)); const [x, y] = p(b); ink.lineTo(x + .01, y); ink.stroke();
+}
+const down = new Map(); let stroke = null, pinch = null;
+stage.addEventListener('pointerdown', e => {
+  if (e.target.closest('button') || !view || e.button) return; stage.setPointerCapture(e.pointerId); const p = at(e); down.set(e.pointerId, p);
+  if (down.size === 2) { if (stroke?.before) { ink.putImageData(stroke.before, 0, 0); } stroke = null; pinch = null; return; }
+  if (down.size === 1 && tool !== 'move' && !busy) { stroke = { last: p, before: ink.getImageData(0, 0, mark.width, mark.height), tool }; dab(p, p); }
+});
+stage.addEventListener('pointermove', e => {
+  const p = at(e); if (e.pointerType === 'mouse' || down.has(e.pointerId)) follow(p); if (!down.has(e.pointerId)) return;
+  const was = down.get(e.pointerId); down.set(e.pointerId, p);
+  if (down.size === 2) { const [a, b] = [...down.values()], d = Math.hypot(a.x - b.x, a.y - b.y), c = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; if (pinch) { view.x += c.x - pinch.c.x; view.y += c.y - pinch.c.y; zoom(c.x, c.y, d / pinch.d); } pinch = { d, c }; }
+  else if (stroke) { dab(stroke.last, p); stroke.last = p; }
+  else if (down.size === 1 && (tool === 'move' || busy)) { view.x += p.x - was.x; view.y += p.y - was.y; place(); }
+});
+const lift = e => { if (!down.delete(e.pointerId)) return; pinch = null; if (e.pointerType !== 'mouse') ring.hidden = true; if (stroke) { stroke = null; look(); } else if (!down.size) look(); };
+stage.addEventListener('pointerup', lift); stage.addEventListener('pointercancel', lift); stage.addEventListener('pointerleave', () => { ring.hidden = true; });
+function follow(p) { const on = tool !== 'move' && !busy, r = radius(); ring.hidden = !on; if (on) { ring.style.width = ring.style.height = r * 2 + 'px'; ring.style.transform = `translate(${p.x - r}px,${p.y - r}px)`; } }
+function look() { const d = ink.getImageData(0, 0, mark.width, mark.height).data; painted = false; for (let i = 3; i < d.length; i += 4) if (d[i] > 127) { painted = true; break; } buttons(); }
+const TIPS = { paint: 'Brush over the whole object and a little past its edges, including its shadow. Then tap Erase.', rub: 'Rub out any red that covers something you want to keep.', move: 'Drag to move the photo. Pinch or scroll to zoom in for small things.' };
+function choose(t) { tool = t; for (const b of $('tools').children) b.setAttribute('aria-pressed', b.dataset.t === t); $('tip').textContent = TIPS[t]; stage.classList.toggle('brush', t !== 'move'); ring.hidden = true; }
+for (const b of $('tools').children) b.onclick = () => choose(b.dataset.t);
+function size() { const el = $('size'); $('sizeOut').textContent = el.value; el.style.setProperty('--a', '0%'); el.style.setProperty('--b', el.value + '%'); } $('size').oninput = size; size();
+
+/* Erasing: separate marks are filled one at a time, each as close up as possible */
+function islands() {
+  const w = mark.width, h = mark.height, d = ink.getImageData(0, 0, w, h).data, on = new Uint8Array(w * h), seen = new Uint8Array(w * h), out = [], stack = [];
+  for (let i = 0; i < on.length; i++) on[i] = d[i * 4 + 3] > 100 ? 1 : 0;
+  const near = Math.max(3, Math.round(Math.max(w, h) * .008));
+  for (let s = 0; s < on.length; s++) {
+    if (!on[s] || seen[s]) continue; const b = { x0: w, y0: h, x1: 0, y1: 0 }; stack.push(s); seen[s] = 1; let n = 0;
+    while (stack.length) { const i = stack.pop(), x = i % w, y = i / w | 0; n++; if (x < b.x0) b.x0 = x; if (x > b.x1) b.x1 = x; if (y < b.y0) b.y0 = y; if (y > b.y1) b.y1 = y; for (const j of [x && i - 1, x < w - 1 && i + 1, y && i - w, y < h - 1 && i + w]) if (j !== false && on[j] && !seen[j]) { seen[j] = 1; stack.push(j); } }
+    if (n > 3) out.push(b);
+  }
+  const over = (a, b, g) => a.x0 - g <= b.x1 && b.x0 - g <= a.x1 && a.y0 - g <= b.y1 && b.y0 - g <= a.y1;
+  for (let go = true; go;) { go = false; for (let i = 0; i < out.length && !go; i++) for (let j = i + 1; j < out.length; j++) if (over(out[i], out[j], near) || out.length > 6) { const a = out[i], b = out[j]; a.x0 = Math.min(a.x0, b.x0); a.y0 = Math.min(a.y0, b.y0); a.x1 = Math.max(a.x1, b.x1); a.y1 = Math.max(a.y1, b.y1); out.splice(j, 1); go = true; break; } }
+  return out;
+}
+const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+$('erase').onclick = async () => {
+  if (busy || !painted) return; busy = true; buttons(); ring.hidden = true; future = [];
+  note(ready ? 'Erasing… this can take up to half a minute.' : 'Getting the eraser ready. This is slower the first time.', { stay: true, bar: null });
+  await new Promise(r => setTimeout(r, 30)); const step = [], W = photo.width, H = photo.height, k = W / mark.width, all = islands();
+  try {
+    for (let n = 0; n < all.length; n++) {
+      if (n) note(`Erasing ${n + 1} of ${all.length}…`, { stay: true, bar: null });
+      const grow = Math.max(3, Math.round(Math.max(W, H) * .0015)), b = all[n], x0 = Math.max(0, Math.floor(b.x0 * k) - grow * 3), y0 = Math.max(0, Math.floor(b.y0 * k) - grow * 3), x1 = Math.min(W, Math.ceil((b.x1 + 1) * k) + grow * 3), y1 = Math.min(H, Math.ceil((b.y1 + 1) * k) + grow * 3);
+      const side = Math.max(512, Math.ceil(Math.max(x1 - x0, y1 - y0) * 1.9)), w = Math.min(W, side), h = Math.min(H, side);
+      const X = Math.max(0, Math.min(W - w, Math.round((x0 + x1 - w) / 2))), Y = Math.max(0, Math.min(H - h, Math.round((y0 + y1 - h) / 2)));
+      // The brushed shape at full size, a touch bigger, with a soft edge
+      const c = canvas(w, h), g = c.getContext('2d', { willReadFrequently: true }), put = (dx, dy) => g.drawImage(mark, X / k, Y / k, w / k, h / k, dx, dy, w, h);
+      for (let a = 0; a < 12; a++) put(Math.cos(a * Math.PI / 6) * grow, Math.sin(a * Math.PI / 6) * grow); put(0, 0);
+      const shape = g.getImageData(0, 0, w, h).data, hole = new Uint8Array(w * h); for (let i = 0; i < hole.length; i++) hole[i] = shape[i * 4 + 3] > 8 ? 1 : 0;
+      const before = pen.getImageData(X, Y, w, h), got = await fill({ px: new Uint8Array(before.data), hole, w, h });
+      const bx = x0 - X, by = y0 - Y, bw = x1 - x0, bh = y1 - y0, cut = canvas(bw, bh), q = cut.getContext('2d'); q.putImageData(new ImageData(new Uint8ClampedArray(got.px.buffer ?? got.px), w, h), -bx, -by, bx, by, bw, bh);
+      const solid = canvas(bw, bh), z = solid.getContext('2d'), soft = z.getImageData(0, 0, bw, bh); for (let j = 0; j < bh; j++) for (let i = 0; i < bw; i++) soft.data[(j * bw + i) * 4 + 3] = shape[((j + by) * w + i + bx) * 4 + 3];
+      z.putImageData(soft, 0, 0); q.globalCompositeOperation = 'destination-in'; q.drawImage(solid, 0, 0);
+      const old = canvas(bw, bh); old.getContext('2d').drawImage(photo, x0, y0, bw, bh, 0, 0, bw, bh);
+      pen.drawImage(cut, x0, y0); const now = canvas(bw, bh); now.getContext('2d').drawImage(photo, x0, y0, bw, bh, 0, 0, bw, bh);
+      step.push({ x: x0, y: y0, old, now });
+    }
+    ink.clearRect(0, 0, mark.width, mark.height); painted = false; past.push(step); trim(); note('');
+  } catch (e) {
+    console.error(e); for (const s of step.reverse()) stamp(s, s.old);
+    worker?.terminate(); worker = null; ready = false; note('The eraser could not finish. Check your internet, close other tabs and try again.', { stay: true });
+  }
+  busy = false; buttons();
+};
+const stamp = (s, c) => pen.drawImage(c, s.x, s.y);
+function trim() { const area = s => s.reduce((t, p) => t + p.old.width * p.old.height * 2, 0); while (past.length > 1 && past.reduce((t, s) => t + area(s), 0) > 4e7) past.shift(); } // keep memory in check on phones
+function buttons() { $('erase').disabled = busy || !painted; $('undo').disabled = busy || !past.length; $('redo').disabled = busy || !future.length; $('save').disabled = busy; }
+$('undo').onclick = () => { const s = past.pop(); for (const p of [...s].reverse()) stamp(p, p.old); future.push(s); buttons(); };
+$('redo').onclick = () => { const s = future.pop(); for (const p of s) stamp(p, p.now); past.push(s); buttons(); };
+addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); const b = $(e.shiftKey ? 'redo' : 'undo'); if (!b.disabled && !b.hidden) b.click(); } });
+const show = on => { if (busy || !view) return; mark.style.visibility = on ? 'hidden' : ''; if (on) for (const s of [...past].reverse()) for (const p of [...s].reverse()) stamp(p, p.old); else for (const s of past) for (const p of s) stamp(p, p.now); };
+let held = false; $('hold').onpointerdown = e => { e.preventDefault(); $('hold').setPointerCapture(e.pointerId); held = true; show(true); }; $('hold').onpointerup = $('hold').onpointercancel = () => { if (held) { held = false; show(false); } };
+
+/* Saving */
+$('save').onclick = async () => {
+  const blob = await new Promise(r => photo.toBlob(r, 'image/jpeg', .95)); if (!blob) return note('The photo could not be saved. Close other tabs and try again.');
+  const out = new File([blob], name.replace(/\.[^.]*$/, '') + '-erased.jpg', { type: 'image/jpeg' });
+  if (matchMedia('(pointer:coarse)').matches) {
+    const can = navigator.canShare?.({ files: [out] }), other = 'Press and hold the photo, then choose Save to Photos.'; URL.revokeObjectURL($('result').src); $('result').src = URL.createObjectURL(blob);
+    $('share').hidden = !can; $('close').classList.toggle('main', !can); $('how').textContent = can ? 'Tap Save or share, then choose Save Image to put it in Photos.' : other;
+    $('share').onclick = async () => { try { await navigator.share({ files: [out] }); $('keep').close(); } catch (e) { if (e.name !== 'AbortError') { $('share').hidden = true; $('how').textContent = other; } } }; $('keep').showModal();
+  } else { const a = document.createElement('a'), u = URL.createObjectURL(blob); a.href = u; a.download = out.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 60000); note('Saved as ' + out.name + ' in your downloads.'); }
+};
+$('close').onclick = () => $('keep').close();
+</script>
+</body>
+</html>
