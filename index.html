@@ -64,6 +64,19 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 #looks [aria-pressed=true]{color:var(--ink)}#looks [aria-pressed=true] canvas{outline:3px solid var(--lamp);outline-offset:2px}
 .icon{padding:0;width:44px}.icon svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .tools [aria-pressed=true]{background:var(--ink);color:#1d1d1d;border-color:var(--ink)}
+#shape{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#shape .under{fill:none;stroke:#000a;stroke-width:4}#shape .over{fill:none;stroke:#fff;stroke-width:1.75}
+#shape .dot{fill:#fff;stroke:#000a;stroke-width:1.5}#shape .middle{fill:var(--lamp);stroke:#fff;stroke-width:3}#shape .pin{fill:#fff9;stroke:#000a;stroke-width:1.5}
+#groups{grid-auto-flow:row;grid-template-columns:repeat(3,1fr)}
+#newArea{grid-auto-flow:row;grid-template-columns:repeat(6,1fr)}#newArea button{grid-column:span 2}#newArea button:nth-child(n+4){grid-column:span 3}
+#newArea button{flex-direction:column;gap:3px;min-height:62px;font-size:13px}#newArea svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}.chips button{font-size:15px;padding:0 10px}
+.chips [aria-pressed=true],#areaEdit .pair [aria-pressed=true]{background:var(--ink);color:#1d1d1d;border-color:var(--ink)}
+#areaEdit h2{margin-top:20px}#areaEdit .pair button{padding:0 7px;font-size:14px}
+#wheels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:14px;text-align:center}
+#wheels .val{width:100%;font-size:14px;padding:0 2px;color:var(--ink)}
+.wheel{position:relative;aspect-ratio:1;max-width:150px;margin:4px auto 6px;border-radius:50%;touch-action:none;cursor:pointer;background:radial-gradient(closest-side,#8a8a8a,#8a8a8a00),conic-gradient(from 90deg,#e33,#d3d,#44e,#2cc,#2b2,#dd2,#e33)}
+.wheel i{position:absolute;width:18px;height:18px;margin:-9px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1.5px #000a;pointer-events:none}
 .pair{display:flex;gap:8px;flex-wrap:wrap}.pair button{flex:1 0 auto;white-space:nowrap}
 p{margin:0 0 12px;color:var(--dim);font-weight:400}
 #start{grid-row:2;grid-column:1/-1;position:relative;overflow:hidden;background:#20302f}
@@ -82,9 +95,11 @@ dialog img{display:block;max-width:100%;max-height:55vh;margin:0 auto 16px;-webk
   #panel{border-left:0;border-top:1px solid var(--line)}
   .page{padding:14px 18px 20px}
   #blurPage:not([hidden]),.list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 28px;align-items:start}
+  #newArea{display:flex;gap:4px}#newArea button{flex:1 0 auto;padding:0 4px}
   .page section+section{margin:0;padding:0;border:0}
   #looks{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}
 }
+@media(min-width:601px) and (orientation:portrait){#groups{grid-template-columns:repeat(6,1fr)}.wheel{max-width:130px}}
 @media(max-width:600px){
   #blurPage:not([hidden]),.list{grid-template-columns:minmax(0,1fr)}
   #blurPage section+section{margin-top:12px;padding-top:14px;border-top:1px solid var(--line)}
@@ -142,12 +157,13 @@ body{-webkit-tap-highlight-color:transparent;background:var(--bench)}
 
 <main id="stage" hidden>
   <canvas id="photo" aria-label="Your photo"></canvas>
+  <svg id="shape" aria-hidden="true"></svg>
   <div id="ring" hidden></div>
   <div class="float" id="zoom"><button id="out" aria-label="Zoom out">−</button><button id="fit">Fit</button><button id="in" aria-label="Zoom in">+</button></div>
   <div class="float" id="compare"><button id="before">Hold for original</button></div>
 </main>
 <aside id="panel" hidden>
- <div class="tabs" role="tablist"><button role="tab" id="blurTab" aria-controls="blurPage">Blur</button><button role="tab" id="lookTab" aria-controls="lookPage">Looks</button><button role="tab" id="adjustTab" aria-controls="adjustPage">Adjust</button></div>
+ <div class="tabs" role="tablist"><button role="tab" id="blurTab" aria-controls="blurPage">Blur</button><button role="tab" id="areaTab" aria-controls="areaPage">Areas</button><button role="tab" id="lookTab" aria-controls="lookPage">Looks</button><button role="tab" id="adjustTab" aria-controls="adjustPage">Adjust</button></div>
  <div class="page" id="blurPage" role="tabpanel" aria-labelledby="blurTab">
   <section>
     <h2>Background</h2>
@@ -164,6 +180,21 @@ body{-webkit-tap-highlight-color:transparent;background:var(--bench)}
     <div class="pair"><button id="reset">Start edges again</button></div>
   </section>
  </div>
+ <div class="page" id="areaPage" role="tabpanel" aria-labelledby="areaTab" hidden>
+  <div class="tools" id="newArea" role="group" aria-label="Add an area"></div>
+  <div class="chips" id="areaList" role="group" aria-label="Areas on this photo" hidden></div>
+  <p id="areaTip"></p>
+  <div id="areaEdit" hidden>
+   <div class="tools" id="paintTools" role="group" aria-label="Area brush"><button data-b="paint">Paint</button><button data-b="rub">Rub out</button><button data-b="move">Move photo</button></div>
+   <label class="row" id="paintSizeRow"><span>Brush size <output></output></span><input type="range" id="paintSize" min="4" max="100" value="45"></label>
+   <label class="row" id="areaFadeRow"><span>Soft edge <output></output></span><input type="range" id="areaFade" min="0" max="100" value="60"></label>
+   <div class="pair"><button id="areaRed">Show in red</button><button id="areaFlip">Swap sides</button><button id="areaDelete">Delete</button></div>
+   <h2>Quick effects</h2>
+   <div class="chips" id="effects" role="group" aria-label="Quick effects"></div>
+   <h2>Fine-tune this area</h2>
+   <div class="list" id="areaSliders"></div>
+  </div>
+ </div>
  <div class="page" id="lookPage" role="tabpanel" aria-labelledby="lookTab" hidden>
   <div id="looks"></div>
   <label class="row" id="amountRow"><span>Strength of the look <output></output></span><input type="range" id="amount" min="0" max="100" value="100"></label>
@@ -173,6 +204,7 @@ body{-webkit-tap-highlight-color:transparent;background:var(--bench)}
   <div class="tools" id="groups" role="group" aria-label="Kinds of adjustment"></div>
   <p id="hint"></p>
   <div class="list" id="sliders"></div>
+  <div id="wheels" hidden></div>
   <div class="pair"><button id="clear">Undo my changes to the look</button></div>
  </div>
 </aside>
@@ -181,7 +213,9 @@ body{-webkit-tap-highlight-color:transparent;background:var(--bench)}
 
 <script type="module">
 import { Blur, CONTROLS } from './blur.js';
-import { GROUPS, LOOKS } from './looks.js';
+import { GROUPS as SLIDER_GROUPS, LOOKS } from './looks.js';
+import { setupAreas, copy } from './areas.js';
+const GROUPS = [...SLIDER_GROUPS, { name: 'Wheels', items: [] }];
 const $ = id => document.getElementById(id);
 const stage = $('stage'), canvas = $('photo'), ring = $('ring');
 
@@ -233,7 +267,8 @@ const started = offline.then(startWorker);
 /* The open photo */
 let file, bitmap, w, h, view, mask, auto, light = [.5, 0], past = [], future = [];
 // Everything that undo can bring back, apart from the painted mask
-let S = { strength: 55, glow: 25, ground: 0, edge: 75, look: 'original', amount: 100, mine: {} };
+const still = () => ({ dark: { x: 0, y: 0, l: 0 }, middle: { x: 0, y: 0, l: 0 }, light: { x: 0, y: 0, l: 0 } });
+let S = { strength: 55, glow: 25, ground: 0, edge: 75, look: 'original', amount: 100, mine: {}, areas: [], wheels: still() };
 const blur = (() => { try { return new Blur(canvas); } catch (e) { return null; } })();
 async function open(f) {
   if (!f) return;
@@ -249,7 +284,7 @@ async function open(f) {
   w = Math.max(1, Math.round(b.width * k)); h = Math.max(1, Math.round(b.height * k));
   const c = scaled(b, w, h);
   $('start').hidden = true; for (const id of ['stage', 'panel', 'save', 'another', 'undo', 'redo']) $(id).hidden = false; document.body.classList.add('editing');
-  S = { ...S, look: 'original', amount: 100, mine: {} }; paintControls();
+  S = { ...S, look: 'original', amount: 100, mine: {}, areas: [], wheels: still() }; areas.reset(); paintControls();
   blur.setPhoto(c, w, h); past = []; future = []; light = [.5, 0]; auto = new Uint8Array(w * h).fill(255); setMask(auto.slice());
   choose('move'); fit();
   if (failed) startWorker();
@@ -279,21 +314,22 @@ function findLight() {
 function setMask(m) { mask = m; blur.setMask(m, w, h); buttons(); draw(); previews(); }
 
 /* Drawing */
+let areas; // set up at the end, once everything it uses exists
 let queued = false, showOriginal = false, tool = 'move';
 const clamp = (k, v) => Math.round(Math.max(LOW[k], Math.min(100, v)));
 const fromLook = k => (LOOKS.find(l => l.id === S.look).set[k] || 0) * S.amount / 100;
 const value = k => clamp(k, fromLook(k) + (S.mine[k] || 0));
 const LOW = Object.fromEntries(GROUPS.flatMap(g => g.items.map(i => [i.id, i.low ?? -100])));
 const base = () => ({ strength: S.strength / 100, edge: S.edge / 100, glow: S.glow / 100, ground: S.ground / 100, light });
-const settings = () => ({ ...base(), adjust: Object.fromEntries(CONTROLS.map(k => [k, value(k) / 100])) });
+const settings = () => ({ ...base(), adjust: Object.fromEntries(CONTROLS.map(k => [k, value(k) / 100])), wheels: S.wheels, areas: S.areas, grid: areas.grid });
 function draw() {
   if (queued || !mask) return; queued = true;
-  requestAnimationFrame(() => { queued = false; blur.draw({ ...settings(), original: showOriginal || waiting, tint: tool === 'move' || showOriginal || waiting ? 0 : 1 }); });
+  requestAnimationFrame(() => { queued = false; blur.draw({ ...settings(), original: showOriginal || waiting, red: areas.red, tint: tool === 'move' || showOriginal || waiting ? 0 : 1 }); });
 }
 canvas.addEventListener('webglcontextlost', () => note('The browser ran out of memory. Reload the page and open the photo again.', { stay: true }));
 
 /* Zoom and move */
-function place() { canvas.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.s})`; canvas.style.imageRendering = view.s > 3 ? 'pixelated' : ''; }
+function place() { canvas.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.s})`; canvas.style.imageRendering = view.s > 3 ? 'pixelated' : ''; areas.handles(); }
 function fit() {
   const W = stage.clientWidth, H = stage.clientHeight, s = Math.min((W - 24) / w, (H - 24) / h);
   view = { s, x: (W - w * s) / 2, y: (H - h * s) / 2, min: s }; place();
@@ -329,10 +365,10 @@ function line(a, b) {
   for (let i = 1; i <= n; i++) dab(a.x + (b.x - a.x) * i / n, a.y + (b.y - a.y) * i / n, r); draw();
 }
 function buttons() { $('undo').disabled = !past.length; $('redo').disabled = !future.length; }
-const now = () => ({ mask, S: { ...S, mine: { ...S.mine } } });
+const now = () => ({ mask, S: { ...S, mine: { ...S.mine }, areas: S.areas.map(copy), wheels: Object.fromEntries(Object.entries(S.wheels).map(([k, v]) => [k, { ...v }])) } });
 function remember() { past.push(now()); if (past.length > 25) past.shift(); future = []; buttons(); }
-function restore(p) { S = p.S; paintControls(); if (p.mask !== mask) setMask(p.mask); buttons(); draw(); previews(); }
-function step(from, to) { if (!from.length || waiting || stroke || moving) return; to.push(now()); restore(from.pop()); }
+function restore(p) { S = p.S; paintControls(); areas.paint(); if (p.mask !== mask) setMask(p.mask); buttons(); draw(); previews(); }
+function step(from, to) { if (!from.length || waiting || stroke || moving || areas.busy) return; to.push(now()); restore(from.pop()); }
 $('undo').onclick = () => step(past, future); $('redo').onclick = () => step(future, past);
 $('reset').onclick = () => { if (waiting) return; remember(); setMask(auto.slice()); };
 
@@ -341,15 +377,16 @@ const down = new Map(); let last, pinch, stroke = false;
 const at = e => { const r = stage.getBoundingClientRect(); return { sx: e.clientX - r.left, sy: e.clientY - r.top }; };
 const onPhoto = p => ({ x: (p.sx - view.x) / view.s, y: (p.sy - view.y) / view.s });
 function showRing(p, e) {
-  if (tool === 'move' || !view) return; const d = brushR() * view.s * 2;
+  const r = areas.brush || (tool === 'move' ? 0 : brushR()); if (!r || !view) return; const d = r * view.s * 2;
   ring.hidden = false; ring.style.width = ring.style.height = d + 'px'; ring.style.transform = `translate(${p.sx - d / 2}px,${p.sy - d / 2}px)`;
 }
 stage.addEventListener('pointerdown', e => {
   if (!view || e.target.closest('.float')) return;
   stage.setPointerCapture(e.pointerId); const p = at(e); down.set(e.pointerId, p); last = p;
   if (down.size === 2) {
-    if (stroke) { stroke = false; restore(past.pop()); }
+    if (stroke) { stroke = false; restore(past.pop()); } areas.cancel();
     const [a, b] = [...down.values()]; pinch = { d: Math.hypot(a.sx - b.sx, a.sy - b.sy), x: (a.sx + b.sx) / 2, y: (a.sy + b.sy) / 2 };
+  } else if (down.size === 1 && areas.down(p, e)) { /* the areas have it */
   } else if (down.size === 1 && tool !== 'move' && !waiting && e.button === 0) {
     remember(); mask = mask.slice(); stroke = true; const q = onPhoto(p); dab(q.x, q.y, brushR()); draw();
   }
@@ -362,10 +399,11 @@ stage.addEventListener('pointermove', e => {
   if (down.size >= 2 && pinch) {
     const [a, b] = [...down.values()], d = Math.hypot(a.sx - b.sx, a.sy - b.sy), x = (a.sx + b.sx) / 2, y = (a.sy + b.sy) / 2;
     view.x += x - pinch.x; view.y += y - pinch.y; zoom(d / (pinch.d || 1), x, y); pinch = { d, x, y };
+  } else if (areas.move(p)) { last = p;
   } else if (stroke) { line(onPhoto(last), onPhoto(p)); last = p; }
   else if (!pinch) { view.x += p.sx - last.sx; view.y += p.sy - last.sy; last = p; place(); }
 });
-const lift = e => { down.delete(e.pointerId); if (!down.size) { if (stroke) previews(); stroke = false; pinch = null; } if (e.pointerType !== 'mouse') ring.hidden = true; };
+const lift = e => { down.delete(e.pointerId); if (!down.size) { if (stroke) previews(); stroke = false; areas.up(); pinch = null; } if (e.pointerType !== 'mouse') ring.hidden = true; };
 stage.addEventListener('pointerup', lift); stage.addEventListener('pointercancel', lift);
 stage.addEventListener('pointerleave', () => { if (!down.size) ring.hidden = true; });
 stage.addEventListener('wheel', e => { e.preventDefault(); if (view) { const p = at(e); zoom(Math.exp(-e.deltaY * .0015), p.sx, p.sy); showRing(p); } }, { passive: false });
@@ -398,25 +436,41 @@ $('amount').addEventListener('input', e => { start(); S.amount = +e.target.value
 let group = GROUPS[0];
 $('groups').innerHTML = GROUPS.map(g => `<button data-g="${g.name}">${g.name}</button>`).join('');
 $('sliders').innerHTML = GROUPS.map(g => g.items.map(i => `<div class="row" data-g="${g.name}"><div class="top"><label for="${i.id}">${i.name}</label><button class="val" data-k="${i.id}" aria-label="Put ${i.name} back"></button></div><input type="range" id="${i.id}" min="${i.low ?? -100}" max="100" value="0"></div>`).join('')).join('');
+const WHEEL_HINT = 'Drag a dot towards a colour to tint that part of the light. Tap a name to clear its wheel.';
 const HINT = 'Tap a number to put that slider back.';
 function openGroup(g) {
-  group = g; $('hint').textContent = HINT;
+  group = g; $('hint').textContent = g.name === 'Wheels' ? WHEEL_HINT : HINT; $('wheels').hidden = g.name !== 'Wheels';
   for (const b of $('groups').children) b.setAttribute('aria-pressed', b.dataset.g === g.name);
   for (const d of $('sliders').children) d.hidden = d.dataset.g !== g.name;
 }
 for (const b of $('groups').children) b.onclick = () => openGroup(GROUPS.find(g => g.name === b.dataset.g));
+const WHEELS = { dark: 'Shadows', middle: 'Midtones', light: 'Highlights' };
+$('wheels').innerHTML = Object.entries(WHEELS).map(([k, n]) => `<div data-w="${k}"><button class="val" aria-label="Clear the ${n} wheel">${n}</button><div class="wheel" tabindex="0" role="group" aria-label="${n} colour. Use the arrow keys to move the dot."><i></i></div><input type="range" min="-100" max="100" value="0" aria-label="${n} brightness"></div>`).join('');
+for (const d of $('wheels').children) {
+  const k = d.dataset.w, disc = d.querySelector('.wheel'), bar = d.querySelector('input');
+  const put = (x, y) => { const r = Math.max(1, Math.hypot(x, y)); Object.assign(S.wheels[k], { x: x / r, y: y / r }); paintControls(); draw(); };
+  const follow = e => { const b = disc.getBoundingClientRect(), x = (e.clientX - b.left) / b.width * 2 - 1, y = (e.clientY - b.top) / b.height * 2 - 1; Math.hypot(x, y) < .08 ? put(0, 0) : put(x, y); };
+  disc.addEventListener('pointerdown', e => { if (e.button) return; disc.setPointerCapture(e.pointerId); start(); follow(e); });
+  disc.addEventListener('pointermove', e => { if (disc.hasPointerCapture(e.pointerId)) follow(e); });
+  for (const t of ['pointerup', 'pointercancel']) disc.addEventListener(t, () => { if (moving) { moving = false; previews(); } });
+  disc.addEventListener('keydown', e => { const go = { ArrowLeft: [-.05, 0], ArrowRight: [.05, 0], ArrowUp: [0, -.05], ArrowDown: [0, .05] }[e.key]; if (!go) return; e.preventDefault(); remember(); put(S.wheels[k].x + go[0], S.wheels[k].y + go[1]); previews(); });
+  bar.addEventListener('input', () => { start(); S.wheels[k].l = bar.value / 100; paintControls(); draw(); }); slid(bar);
+  d.querySelector('.val').onclick = () => { remember(); S.wheels[k] = still()[k]; paintControls(); draw(); previews(); };
+}
+const turned = v => !!(v.x || v.y || v.l);
 for (const g of GROUPS) for (const i of g.items) {
   const el = $(i.id);
   el.addEventListener('input', () => { start(); S.mine[i.id] = +el.value - fromLook(i.id); $('hint').textContent = i.name + ': ' + i.hint; paintControls(); draw(); }); slid(el);
   el.addEventListener('focus', () => { $('hint').textContent = i.name + ': ' + i.hint; });
   document.querySelector(`[data-k="${i.id}"]`).onclick = () => { remember(); if (Math.round(S.mine[i.id] || 0)) delete S.mine[i.id]; else S.mine[i.id] = -fromLook(i.id); paintControls(); draw(); previews(); };
 }
-$('clear').onclick = () => { remember(); S.mine = {}; paintControls(); draw(); previews(); };
+$('clear').onclick = () => { remember(); S.mine = {}; S.wheels = still(); paintControls(); draw(); previews(); };
 function paintControls() {
   for (const id of ['strength', 'glow', 'ground', 'edge', 'amount']) show(id, S[id]);
   for (const k in LOW) { const v = value(k), b = document.querySelector(`[data-k="${k}"]`); $(k).value = v; fill($(k)); b.textContent = v; b.disabled = !v && !Math.round(S.mine[k] || 0); }
-  for (const b of $('groups').children) b.classList.toggle('on', GROUPS.find(g => g.name === b.dataset.g).items.some(i => value(i.id)));
-  const changed = Object.values(S.mine).some(v => Math.round(v));
+  for (const b of $('groups').children) b.classList.toggle('on', GROUPS.find(g => g.name === b.dataset.g).items.some(i => value(i.id)) || b.dataset.g === 'Wheels' && Object.values(S.wheels).some(turned));
+  for (const d of $('wheels').children) { const v = S.wheels[d.dataset.w], dot = d.querySelector('i'), bar = d.querySelector('input'); dot.style.left = 50 + v.x * 50 + '%'; dot.style.top = 50 + v.y * 50 + '%'; bar.value = Math.round(v.l * 100); fill(bar); d.querySelector('.val').disabled = !turned(v); }
+  const changed = Object.values(S.mine).some(v => Math.round(v)) || Object.values(S.wheels).some(turned);
   $('clear').disabled = !changed; $('clear').textContent = S.look === 'original' ? 'Reset all adjustments' : 'Go back to the plain look';
   $('amountRow').hidden = S.look === 'original';
   for (const b of $('looks').children) b.setAttribute('aria-pressed', b.dataset.l === S.look);
@@ -442,19 +496,19 @@ function drawPreviews() {
     const cx = Math.max(0, Math.min(W - side, (n ? sum / n : W / 2) - side / 2)), cy = Math.max(0, Math.min(H - side, top - side * .1));
     for (const b of $('looks').children) {
       const set = LOOKS.find(l => l.id === b.dataset.l).set, c = b.querySelector('canvas');
-      mini.draw({ ...base(), adjust: Object.fromEntries(CONTROLS.map(k => [k, clamp(k, (set[k] || 0) + (S.mine[k] || 0)) / 100])) });
+      mini.draw({ ...base(), adjust: Object.fromEntries(CONTROLS.map(k => [k, clamp(k, (set[k] || 0) + (S.mine[k] || 0)) / 100])), wheels: S.wheels });
       c.width = c.height = 260; c.getContext('2d').drawImage(mini.canvas, cx, cy, side, side, 0, 0, 260, 260);
     }
   } catch (e) { mini = null; }
 }
 
 /* Tabs */
-const TABS = ['blur', 'look', 'adjust'];
+const TABS = ['blur', 'area', 'look', 'adjust'];
 function openTab(t) {
   for (const k of TABS) { $(k + 'Page').hidden = k !== t; $(k + 'Tab').setAttribute('aria-selected', k === t); $(k + 'Tab').tabIndex = k === t ? 0 : -1; }
-  if (t !== 'blur') choose('move'); if (t === 'look') drawPreviews();
+  if (t !== 'blur') choose('move'); areas.show(t === 'area'); if (t === 'look') drawPreviews();
 }
-TABS.forEach((t, i) => { $(t + 'Tab').onclick = () => openTab(t); $(t + 'Tab').onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: 2 }[e.key]; if (d) { const n = TABS[(i + d) % 3]; openTab(n); $(n + 'Tab').focus(); } }; });
+TABS.forEach((t, i) => { $(t + 'Tab').onclick = () => openTab(t); $(t + 'Tab').onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: 3 }[e.key]; if (d) { const n = TABS[(i + d) % 4]; openTab(n); $(n + 'Tab').focus(); } }; });
 
 /* Save at full size */
 async function render() {
@@ -501,6 +555,9 @@ addEventListener('keydown', e => {
   if (!mask || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z') return;
   e.preventDefault(); e.shiftKey ? step(future, past) : step(past, future);
 });
+/* Areas: see areas.js */
+areas = setupAreas({ $, state: () => S, view: () => view, size: () => ({ w, h }), start, end: () => { moving = false; }, remember, undoLast: () => restore(past.pop()), draw, fill, note,
+  waiting: () => waiting, peopleFound: () => mask.some(v => v > 128) });
 choose('move'); openGroup(GROUPS[0]); show('size', +$('size').value); paintControls(); openTab('blur');
 </script>
 </body>

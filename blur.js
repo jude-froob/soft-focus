@@ -52,7 +52,18 @@ const AREA = HEAD + `void main(){ vec2 z=vec2(textureSize(img,0)); float lod=log
 // 7. Light and colour. Every control is 0 when untouched, and 0 changes nothing
 export const CONTROLS = ['exposure','brilliance','highlights','shadows','contrast','brightness','blackpoint','saturation','vibrance','warmth','tint','sharpness','definition','noise','vignette','cool','golden','fade','grain','sun','haze','backdrop','greens'];
 const GRADE = HEAD + `uniform sampler2D area; uniform float overlay, unit; uniform vec2 size, light;
-uniform float ${CONTROLS.filter(k => k !== 'noise').join(',')};
+uniform float ${CONTROLS.filter(k => k !== 'noise').map(k => 'g_' + k).join(',')};
+uniform vec4 wheelS, wheelM, wheelH; // a colour to add to the dark, middle and light parts, and how much lighter to make them
+uniform float spots, spotRed; uniform vec4 spotShape[8], spotKind[8], spotA[8], spotB[8], spotC[8];
+uniform highp sampler2DArray paints;
+// How much of area i is here, 0 to 1
+float spot(int i, vec2 wide, float person){ vec4 s=spotShape[i], k=spotKind[i]; float t;
+  if(k.x<.5){ float d=length((uv-s.xy)*wide/s.zw); t=1.-smoothstep(1.-max(k.y,.01),1.,d); }
+  else if(k.x<1.5) t=1.-smoothstep(-k.y,k.y,dot((uv-s.xy)*wide,s.zw));
+  else if(k.x<2.5) t=texture(paints,vec3(uv,s.x)).r;
+  else t=k.x<3.5?person:1.-person;
+  return k.z>.5?1.-t:t; }
+vec3 wheel(vec3 c, vec4 w, float much){ c+=w.rgb*much; return w.a>0.?1.-(1.-c)*(1.-.5*w.a*much):c*(1.+.6*w.a*much); }
 const vec3 Y=vec3(.3,.59,.11);
 float lum(vec3 c){ return dot(c,Y); }
 float h2(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
@@ -61,11 +72,18 @@ float grit(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
 float skin(vec3 c){ float x=max(c.r,max(c.g,c.b)), n=min(c.r,min(c.g,c.b)), d=x-n; if(d<.01||c.r<x) return 0.;
   float hue=(c.g-c.b)/d, sat=d/x; return smoothstep(-.1,.15,hue)*(1.-smoothstep(.75,1.,hue))*smoothstep(.08,.2,sat)*(1.-smoothstep(.75,.95,sat)); }
 void main(){
+  float ${CONTROLS.filter(k => k !== 'noise').map(k => k + '=g_' + k).join(', ')}, mist=0., redness=0., person=keep(uv);
+  vec2 wide=size/max(size.x,size.y);
+  for(int i=0;i<8;i++){ if(float(i)>=spots) break;
+    float t=spot(i,wide,person); vec4 A=spotA[i]*t, B=spotB[i]*t, C=spotC[i]*t;
+    exposure+=A.x; contrast+=A.y; highlights+=A.z; shadows+=A.w; warmth+=B.x; tint+=B.y; saturation+=B.z; definition+=B.w; sharpness+=C.x; mist+=C.y;
+    if(float(i)==spotRed) redness=t; }
+  if(spots>0.){ exposure=clamp(exposure,-2.,2.); contrast=clamp(contrast,-1.,1.); highlights=clamp(highlights,-1.5,1.5); shadows=clamp(shadows,-1.5,1.5); warmth=clamp(warmth,-1.5,1.5); tint=clamp(tint,-1.5,1.5); mist=min(mist,1.); }
   vec3 c=texture(img,uv).rgb; float l=lum(c), near=texture(area,uv).r, base=mix(near,l,.45), sk=skin(c);
   if(sharpness>0.){ vec2 d=unit*1.1/size; float m=0.;
     for(int y=-1;y<2;y++)for(int x=-1;x<2;x++) m+=lum(texture(img,uv+vec2(x,y)*d).rgb)*(2.-abs(float(x)))*(2.-abs(float(y)));
     c+=clamp((l-m/16.)*sharpness*2.6,-.18,.18); }
-  float person=keep(uv), def=definition+brilliance*.25;
+  float def=definition+brilliance*.25;
   c+=clamp((l-near)*def*.55,-.16,.16)*(1.-pow(abs(2.*l-1.),3.));
   float sh=shadows+brilliance*.55, hi=highlights-brilliance*.4;
   vec3 x=pow(max(c,0.),vec3(2.2));
@@ -86,24 +104,35 @@ void main(){
   float leaf=smoothstep(.04,.3,(c.g-min(c.r,c.b))/max(c.g,.02))*smoothstep(-.12,.06,(c.g-c.r)/max(c.g,.02))*smoothstep(-.02,.12,(c.g-c.b)/max(c.g,.02));
   c=mix(c,vec3(mix(c.r,c.g,.8)*.86,c.g*.76,min(c.b,c.g*.45)*.8),leaf*greens);
   l=lum(c);
+  float dark=1.-smoothstep(0.,.55,l), light_=smoothstep(.45,1.,l);
+  c=wheel(wheel(wheel(c,wheelS,dark),wheelM,max(0.,1.-dark-light_)),wheelH,light_);
+  c=clamp(c,0.,1.); l=lum(c);
   c+=cool*vec3(-.13,.025,.1)*pow(1.-l,1.6)*(.25+.75*smoothstep(0.,.2,l))*(1.-.75*sk);
   c+=golden*vec3(.1,.035,-.12)*pow(l,1.3)*(1.-.35*sk);
   c=mix(c,c*.8+vec3(.105,.1,.11),fade);
   // Light in the air: "light" is where the photo is brightest behind the people
-  vec2 wide=size/max(size.x,size.y), to=(light-uv)*wide; float d2=dot(to,to), near_=exp(-d2*5.);
+  vec2 to=(light-uv)*wide; float d2=dot(to,to), near_=exp(-d2*5.);
   if(haze>0.) c=mix(c,vec3(.42,.3,.09)+mix(c,vec3(lum(c)),.35)*vec3(.44,.43,.36),haze*mix(1.,.85,person)*(.8+.2*near_));
   if(sun>0.){
     c=1.-(1.-clamp(c,0.,1.))*(1.-sun*vec3(.8,.55,.25)*(.75*exp(-d2*9.)+.25*exp(-sqrt(d2)*2.6))*mix(1.,.45,person));
     // A bright rim where a person's outline faces the light
     vec2 dir=to/max(length(to),1e-3)/wide; float open_=0.; for(int i=1;i<7;i++) open_+=1.-keep(uv+dir*float(i)*.002);
     c+=sun*person*pow(open_/6.,1.4)*vec3(1.,.66,.3)*(.12+lum(c))*.8; }
+  if(mist>0.) c=mix(c,vec3(lum(c)),.3*mist)*(1.-.6*mist)+mix(vec3(.45,.455,.465),vec3(.52,.42,.27),clamp(warmth,0.,1.))*mist;
   vec2 v=(uv-.5)*size/max(size.x,size.y)*vec2(1); vec2 half_=.5*size/max(size.x,size.y);
   float far=smoothstep(.35,1.05,length(v/mix(half_,vec2(length(half_)*.7071),.4))*.8);
   c=vignette>0.?c*(1.-.8*vignette*far):mix(c,vec3(1),-.6*vignette*far);
   if(grain>0.){ vec2 p=uv*size/max(size.x,size.y)*1500.; c+=(grit(p)*.7+grit(p*2.03+17.)*.5)*grain*.24*(1.-.6*abs(2.*lum(c)-1.)); }
   c+=(h2(gl_FragCoord.xy)-.5)/255.;
+  c=mix(c,vec3(1.,.1,.16),redness*.55);
   c=mix(c,vec3(1.,.27,.2),overlay*(1.-keep(uv))*.5);
   o=vec4(clamp(c,0.,1.),1); }`;
+
+// A place on a colour wheel, red to the right and yellow above it, as a tint that leaves the lightness alone
+function colour({ x = 0, y = 0, l = 0 } = {}) {
+  const much = Math.min(1, Math.hypot(x, y)), hue = Math.atan2(-y, x), part = k => .5 + .5 * Math.cos(hue - k * Math.PI * 2 / 3), c = [part(0), part(1), part(2)], grey = c[0] * .3 + c[1] * .59 + c[2] * .11;
+  return new Float32Array([...c.map(v => (v - grey) * much * .42), l]);
+}
 
 export class Blur {
   constructor(canvas) {
@@ -151,20 +180,50 @@ export class Blur {
     for (const k of [gl.UNPACK_ROW_LENGTH, gl.UNPACK_SKIP_PIXELS, gl.UNPACK_SKIP_ROWS]) gl.pixelStorei(k, 0);
     this.dirty = true;
   }
+  // Painted areas, one layer each. A layer is sent again only when it has changed
+  setPaints(paints, [w, h]) {
+    const gl = this.gl, n = Math.max(1, paints.length); let t = this.tex.paints;
+    if (!t || t.w !== w || t.h !== h || t.n !== n) {
+      if (t) gl.deleteTexture(t);
+      t = this.tex.paints = gl.createTexture(); Object.assign(t, { array: true, w, h, n, sent: [] });
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.R8, w, h, n);
+      for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, gl.CLAMP_TO_EDGE);
+      for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, gl.LINEAR);
+    }
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, t);
+    paints.forEach((p, i) => {
+      if (t.sent[i]?.data === p.data && t.sent[i].n === p.n) return;
+      gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, w, h, 1, gl.RED, gl.UNSIGNED_BYTE, p.data); t.sent[i] = { data: p.data, n: p.n };
+    });
+  }
+  // Areas, laid out the way the shader reads them. See areas.js
+  spots(areas, grid) {
+    const kinds = ['circle', 'line', 'brush', 'people', 'background'], out = Object.fromEntries(['spotShape', 'spotKind', 'spotA', 'spotB', 'spotC'].map(k => [k, new Float32Array(32)]));
+    this.setPaints(areas.filter(a => a.paint).map(a => a.paint), areas.some(a => a.paint) ? grid : [1, 1]);
+    let layer = 0;
+    areas.forEach((a, i) => {
+      const v = k => (a.set[k] || 0) / 100, put = (k, ...n) => out[k].set(n, i * 4);
+      put('spotShape', ...(a.type === 'brush' ? [layer++, 0, 0, 0] : a.type === 'line' ? [a.x, a.y, Math.cos(a.angle), Math.sin(a.angle)] : [a.x, a.y, a.rx, a.ry]));
+      put('spotKind', kinds.indexOf(a.type), a.fade, a.flip ? 1 : 0, 0);
+      put('spotA', v('exposure'), v('contrast'), v('highlights'), v('shadows')); put('spotB', v('warmth'), v('tint'), v('saturation'), v('definition')); put('spotC', v('sharpness'), v('mist'), 0, 0);
+    });
+    return { spots: areas.length, ...out };
+  }
   pass(name, target, inputs, uniforms) {
     const gl = this.gl, p = this.prog[name]; gl.useProgram(p);
     gl.bindFramebuffer(gl.FRAMEBUFFER, target ? this.fbo : null);
     if (target) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target, 0);
     gl.viewport(0, 0, target ? target.w : this.w, target ? target.h : this.h);
-    Object.entries(inputs).forEach(([k, t], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(gl.getUniformLocation(p, k), i); });
+    Object.entries(inputs).forEach(([k, t], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(t.array ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D, t); gl.uniform1i(gl.getUniformLocation(p, k), i); });
     gl.activeTexture(gl.TEXTURE0);
     for (const [k, v] of Object.entries({ flip: target ? 0 : 1, ...uniforms })) {
-      const l = gl.getUniformLocation(p, k); if (Array.isArray(v)) gl.uniform2f(l, ...v); else gl.uniform1f(l, v);
+      const l = gl.getUniformLocation(p, k); if (v instanceof Float32Array) gl.uniform4fv(l, v); else if (Array.isArray(v)) gl.uniform2f(l, ...v); else gl.uniform1f(l, v);
     }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
+  // areas: see areas.js. red: which one to show in red. wheels: { dark, middle, light }, each { x, y, l } from -1 to 1.
   // strength, edge, glow, ground: 0..1. light: where the sun glow comes from, 0..1 across and down. adjust: { exposure: -1..1, ... }, see CONTROLS
-  draw({ strength, edge, glow, ground, light = [.5, 0], adjust = {}, original = false, tint = 0, once = false }) {
+  draw({ strength, edge, glow, ground, light = [.5, 0], adjust = {}, wheels = {}, areas = [], grid, red = -1, original = false, tint = 0, once = false }) {
     const gl = this.gl, T = this.tex, long = Math.max(this.w, this.h), e = .06 + edge * .44, unit = Math.max(1, long / 2048);
     const radius = Math.pow(strength, 1.5) * long * .045, noise = original ? 0 : adjust.noise || 0;
     const key = [strength, edge, glow, ground].join();
@@ -198,8 +257,9 @@ export class Blur {
       }
       this.joined = joined;
     }
-    const values = {}; for (const k of CONTROLS) if (k !== 'noise') values[k] = original ? 0 : adjust[k] || 0;
-    this.pass('GRADE', null, { img: noise ? T.clean : T.join, mask: T.mask, area: T.area }, { edge: e, unit, light, size: [this.w, this.h], overlay: tint, ...values });
+    const values = {}; for (const k of CONTROLS) if (k !== 'noise') values['g_' + k] = original ? 0 : adjust[k] || 0;
+    const w = original ? {} : wheels, spots = this.spots(original ? [] : areas, grid);
+    this.pass('GRADE', null, { img: noise ? T.clean : T.join, mask: T.mask, area: T.area, paints: T.paints }, { edge: e, unit, light, wheelS: colour(w.dark), wheelM: colour(w.middle), wheelH: colour(w.light), spotRed: original ? -1 : red, ...spots, size: [this.w, this.h], overlay: tint, ...values });
   }
   drop(...names) { for (const n of names) { this.gl.deleteTexture(this.tex[n]); delete this.tex[n]; } }
   free() { this.gl.getExtension('WEBGL_lose_context')?.loseContext(); this.canvas.width = this.canvas.height = 1; }

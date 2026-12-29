@@ -15,6 +15,7 @@ After changing any file, change `VERSION` in `sw.js`, so that devices that alrea
 | `index.html` | The page and its controls |
 | `blur.js` | Blur, light and colour, on the graphics chip |
 | `looks.js` | The sliders and the named looks |
+| `areas.js` | Circles, lines, brushes and the people as areas with settings of their own |
 | `worker.js` | Finds the people in a photo |
 | `sw.js` | Keeps a copy on the device so it works offline |
 
