@@ -2,7 +2,7 @@
 // LaMa (Apache-2.0) imagines what is behind the object at 512 x 512, then fine grain is copied from similar parts of the same photo.
 import * as ort from './ort.mjs';
 
-const N = 512, FILES = [['ort.wasm', 14848852], ['eraser.onnx', 51516961]], TOTAL = FILES.reduce((s, f) => s + f[1], 0), KEEP = 'eraser-trial-1';
+const N = 512, FILES = [['ort.wasm', 14848852], ['eraser.onnx', 51516961]], TOTAL = FILES.reduce((s, f) => s + f[1], 0), KEEP = 'eraser-trial-1'; // the name is from the trial, so that devices that tried it need not download again
 
 async function load() {
   const got = [0, 0], store = await caches.open(KEEP).catch(() => null);

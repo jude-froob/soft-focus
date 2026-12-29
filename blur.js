@@ -170,7 +170,7 @@ export class Blur {
   setPhoto(source, w, h) {
     const gl = this.gl; this.canvas.width = this.w = w; this.canvas.height = this.h = h;
     this.texture('img', w, h, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, source);
-    this.drop('cut', 'join', 'clean', 'area'); this.sw = 0; this.joined = '';
+    this.drop('cut', 'join', 'clean', 'area'); this.sw = 0; this.joined = ''; this.dirty = true;
   }
   setMask(mask, w, h) { const gl = this.gl; this.texture('mask', w, h, gl.R8, gl.RED, gl.UNSIGNED_BYTE, mask); this.dirty = true; this.joined = ''; }
   patchMask(mask, w, x, y, pw, ph) {

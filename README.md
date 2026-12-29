@@ -18,7 +18,7 @@ After changing any file, change `VERSION` in `sw.js`, so that devices that alrea
 | `areas.js` | Circles, lines, brushes and the people as areas with settings of their own |
 | `worker.js` | Finds the people in a photo |
 | `sw.js` | Keeps a copy on the device so it works offline |
-| `eraser-trial.html`, `eraser-worker.js` | A trial of an object eraser, on a page of its own and not part of the app yet |
+| `eraser.js`, `eraser-worker.js` | The Erase tab, and the part that fills in what was erased |
 
 ## Other people's work used here
 

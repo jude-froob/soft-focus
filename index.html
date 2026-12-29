@@ -64,6 +64,8 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 #looks [aria-pressed=true]{color:var(--ink)}#looks [aria-pressed=true] canvas{outline:3px solid var(--lamp);outline-offset:2px}
 .icon{padding:0;width:44px}.icon svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .tools [aria-pressed=true]{background:var(--ink);color:#1d1d1d;border-color:var(--ink)}
+#mark{position:absolute;left:0;top:0;transform-origin:0 0;opacity:.55;pointer-events:none}
+#erase{width:100%;min-height:52px;font-size:17px;margin-bottom:12px}
 #shape{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #shape .under{fill:none;stroke:#000a;stroke-width:4}#shape .over{fill:none;stroke:#fff;stroke-width:1.75}
 #shape .dot{fill:#fff;stroke:#000a;stroke-width:1.5}#shape .middle{fill:var(--lamp);stroke:#fff;stroke-width:3}#shape .pin{fill:#fff9;stroke:#000a;stroke-width:1.5}
@@ -108,6 +110,7 @@ dialog img{display:block;max-width:100%;max-height:55vh;margin:0 auto 16px;-webk
   header button,header .file{padding:0 12px}header .icon{padding:0}
   .float{bottom:8px}#zoom{left:8px}#compare{right:8px}#hello{right:20px}
 }
+@media(max-width:380px){header button,header .file{font-size:15px;padding:0 8px;white-space:nowrap}header .icon{width:40px;padding:0}header{gap:6px}}
 @media(orientation:landscape) and (max-height:520px) and (min-width:601px){
   body{grid-template-columns:minmax(0,1fr) 290px}
   header{padding:4px 12px}.page{padding:12px 16px 16px}.tabs button{min-height:44px}
@@ -157,13 +160,14 @@ body{-webkit-tap-highlight-color:transparent;background:var(--bench)}
 
 <main id="stage" hidden>
   <canvas id="photo" aria-label="Your photo"></canvas>
+  <canvas id="mark" aria-hidden="true" hidden></canvas>
   <svg id="shape" aria-hidden="true"></svg>
   <div id="ring" hidden></div>
   <div class="float" id="zoom"><button id="out" aria-label="Zoom out">−</button><button id="fit">Fit</button><button id="in" aria-label="Zoom in">+</button></div>
   <div class="float" id="compare"><button id="before">Hold for original</button></div>
 </main>
 <aside id="panel" hidden>
- <div class="tabs" role="tablist"><button role="tab" id="blurTab" aria-controls="blurPage">Blur</button><button role="tab" id="areaTab" aria-controls="areaPage">Areas</button><button role="tab" id="lookTab" aria-controls="lookPage">Looks</button><button role="tab" id="adjustTab" aria-controls="adjustPage">Adjust</button></div>
+ <div class="tabs" role="tablist"><button role="tab" id="blurTab" aria-controls="blurPage">Blur</button><button role="tab" id="eraseTab" aria-controls="erasePage">Erase</button><button role="tab" id="areaTab" aria-controls="areaPage">Areas</button><button role="tab" id="lookTab" aria-controls="lookPage">Looks</button><button role="tab" id="adjustTab" aria-controls="adjustPage">Adjust</button></div>
  <div class="page" id="blurPage" role="tabpanel" aria-labelledby="blurTab">
   <section>
     <h2>Background</h2>
@@ -179,6 +183,14 @@ body{-webkit-tap-highlight-color:transparent;background:var(--bench)}
     <label class="row"><span>Edge softness <output></output></span><input type="range" id="edge" min="0" max="100" value="75"></label>
     <div class="pair"><button id="reset">Start edges again</button></div>
   </section>
+ </div>
+ <div class="page" id="erasePage" role="tabpanel" aria-labelledby="eraseTab" hidden>
+  <button class="main" id="erase">Erase</button>
+  <div class="tools" id="eraseTools" role="group" aria-label="Eraser brush"><button data-e="paint">Brush</button><button data-e="rub">Rub out</button><button data-e="move">Move photo</button></div>
+  <label class="row"><span>Brush size <output></output></span><input type="range" id="eraseSize" min="4" max="100" value="45"></label>
+  <p id="eraseTip"></p>
+  <p id="eraseFirst">The first use downloads about 52 MB, so Wi-Fi is best. After that it stays on this device.</p>
+  <div class="pair"><button id="eraseClear">Clear the red</button></div>
  </div>
  <div class="page" id="areaPage" role="tabpanel" aria-labelledby="areaTab" hidden>
   <div class="tools" id="newArea" role="group" aria-label="Add an area"></div>
@@ -215,6 +227,7 @@ body{-webkit-tap-highlight-color:transparent;background:var(--bench)}
 import { Blur, CONTROLS } from './blur.js';
 import { GROUPS as SLIDER_GROUPS, LOOKS } from './looks.js';
 import { setupAreas, copy } from './areas.js';
+import { setupEraser } from './eraser.js';
 const GROUPS = [...SLIDER_GROUPS, { name: 'Wheels', items: [] }];
 const $ = id => document.getElementById(id);
 const stage = $('stage'), canvas = $('photo'), ring = $('ring');
@@ -232,6 +245,7 @@ function note(text, { stay = false, bar } = {}) {
 
 /* Finding the person */
 let worker, ready = false, failed = false, waiting = false, job = 0;
+const asks = new Map(); // questions about an edited photo, as opposed to a newly opened one
 function startWorker() {
   failed = false; ready = false;
   worker = new Worker(new URL('worker.js', import.meta.url), { type: 'module' });
@@ -240,16 +254,19 @@ function startWorker() {
     if (m.type === 'progress') { if (waiting && !ready) note('Getting the person finder ready. This is slower the first time.', { stay: true, bar: m.value }); }
     else if (m.type === 'ready') { ready = true; if (waiting) note('Finding the person…', { stay: true, bar: null }); }
     else if (m.type === 'failed') broke();
+    else if (asks.has(m.id)) { asks.get(m.id)(m.type === 'mask' ? m.mask : null); asks.delete(m.id); }
     else if (m.id !== job) return;
     else if (m.type === 'error') broke();
     else gotMask(m);
   };
 }
 function broke() {
+  for (const answer of asks.values()) answer(null); asks.clear();
   failed = true; if (!waiting) return; waiting = false;
   note('The person finder could not load. Check the internet connection and open the photo again, or paint the person in with Keep sharp.', { stay: true });
   auto = new Uint8Array(w * h); setMask(auto.slice()); choose('sharp');
 }
+const find = c => failed ? null : new Promise(ok => { const id = ++job, px = c.getContext('2d').getImageData(0, 0, w, h).data; asks.set(id, ok); worker.postMessage({ id, px, w, h }, [px.buffer]); });
 function gotMask(m) {
   waiting = false; auto = m.mask; light = findLight(); past = []; future = []; setMask(auto.slice());
   if (m.cover < .005) { note('No person found. Paint over whatever should stay sharp.', { stay: false }); choose('sharp'); } else note('');
@@ -265,10 +282,10 @@ const offline = (async () => {
 const started = offline.then(startWorker);
 
 /* The open photo */
-let file, bitmap, w, h, view, mask, auto, light = [.5, 0], past = [], future = [];
+let first, shown, file, bitmap, w, h, view, mask, auto, light = [.5, 0], past = [], future = [];
 // Everything that undo can bring back, apart from the painted mask
 const still = () => ({ dark: { x: 0, y: 0, l: 0 }, middle: { x: 0, y: 0, l: 0 }, light: { x: 0, y: 0, l: 0 } });
-let S = { strength: 55, glow: 25, ground: 0, edge: 75, look: 'original', amount: 100, mine: {}, areas: [], wheels: still() };
+let S = { strength: 55, glow: 25, ground: 0, edge: 75, look: 'original', amount: 100, mine: {}, areas: [], gone: [], wheels: still() };
 const blur = (() => { try { return new Blur(canvas); } catch (e) { return null; } })();
 async function open(f) {
   if (!f) return;
@@ -284,7 +301,7 @@ async function open(f) {
   w = Math.max(1, Math.round(b.width * k)); h = Math.max(1, Math.round(b.height * k));
   const c = scaled(b, w, h);
   $('start').hidden = true; for (const id of ['stage', 'panel', 'save', 'another', 'undo', 'redo']) $(id).hidden = false; document.body.classList.add('editing');
-  S = { ...S, look: 'original', amount: 100, mine: {}, areas: [], wheels: still() }; areas.reset(); paintControls();
+  S = { ...S, look: 'original', amount: 100, mine: {}, areas: [], gone: [], wheels: still() }; areas.reset(); eraser.reset(b, w, h); first = shown = c; paintControls();
   blur.setPhoto(c, w, h); past = []; future = []; light = [.5, 0]; auto = new Uint8Array(w * h).fill(255); setMask(auto.slice());
   choose('move'); fit();
   if (failed) startWorker();
@@ -311,10 +328,24 @@ function findLight() {
   }
   return t > 1e-6 ? [sx / t, Math.min(sy / t, .3)] : [.5, 0];
 }
+// Show the photo with whatever has been erased from it
+function picture() { if (!eraser.sync(S.gone)) return; reshow(); }
+function reshow() { shown = S.gone.length ? scaled(eraser.full, w, h) : first; blur.setPhoto(shown, w, h); }
+// Pieces have been filled in. Where they lie, look again for people, so that the new background is blurred like the rest
+async function erased(made, touched, current) {
+  let news = null; if (touched.some((t, i) => t && (mask[i] > 8 || auto[i] > 8))) { news = await find(scaled(eraser.full, w, h)); if (!current()) return; }
+  remember(); S.gone = [...S.gone, ...made]; reshow();
+  if (!news) { draw(); previews(); return; }
+  // A little further out too, but not over edges fixed by hand
+  let x0 = w, x1 = 0, y0 = h, y1 = 0; const g = Math.max(w, h) * .04;
+  touched.forEach((t, i) => { if (!t) return; const x = i % w, y = i / w | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; });
+  const mix = old => old.map((v, i) => { const x = i % w, y = i / w | 0; return touched[i] || (mask[i] === auto[i] && x > x0 - g && x < x1 + g && y > y0 - g && y < y1 + g) ? news[i] : v; });
+  const m = mix(mask); auto = mix(auto); setMask(m);
+}
 function setMask(m) { mask = m; blur.setMask(m, w, h); buttons(); draw(); previews(); }
 
 /* Drawing */
-let areas; // set up at the end, once everything it uses exists
+let areas, eraser; // set up at the end, once everything it uses exists
 let queued = false, showOriginal = false, tool = 'move';
 const clamp = (k, v) => Math.round(Math.max(LOW[k], Math.min(100, v)));
 const fromLook = k => (LOOKS.find(l => l.id === S.look).set[k] || 0) * S.amount / 100;
@@ -324,12 +355,12 @@ const base = () => ({ strength: S.strength / 100, edge: S.edge / 100, glow: S.gl
 const settings = () => ({ ...base(), adjust: Object.fromEntries(CONTROLS.map(k => [k, value(k) / 100])), wheels: S.wheels, areas: S.areas, grid: areas.grid });
 function draw() {
   if (queued || !mask) return; queued = true;
-  requestAnimationFrame(() => { queued = false; blur.draw({ ...settings(), original: showOriginal || waiting, red: areas.red, tint: tool === 'move' || showOriginal || waiting ? 0 : 1 }); });
+  requestAnimationFrame(() => { queued = false; blur.draw({ ...settings(), ...(eraser.open && { strength: 0 }), original: showOriginal || waiting, red: areas.red, tint: tool === 'move' || showOriginal || waiting ? 0 : 1 }); });
 }
 canvas.addEventListener('webglcontextlost', () => note('The browser ran out of memory. Reload the page and open the photo again.', { stay: true }));
 
 /* Zoom and move */
-function place() { canvas.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.s})`; canvas.style.imageRendering = view.s > 3 ? 'pixelated' : ''; areas.handles(); }
+function place() { canvas.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.s})`; eraser.place(canvas.style.transform); canvas.style.imageRendering = view.s > 3 ? 'pixelated' : ''; areas.handles(); }
 function fit() {
   const W = stage.clientWidth, H = stage.clientHeight, s = Math.min((W - 24) / w, (H - 24) / h);
   view = { s, x: (W - w * s) / 2, y: (H - h * s) / 2, min: s }; place();
@@ -364,11 +395,11 @@ function line(a, b) {
   const r = brushR(), n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / (r * .25)) || 1;
   for (let i = 1; i <= n; i++) dab(a.x + (b.x - a.x) * i / n, a.y + (b.y - a.y) * i / n, r); draw();
 }
-function buttons() { $('undo').disabled = !past.length; $('redo').disabled = !future.length; }
-const now = () => ({ mask, S: { ...S, mine: { ...S.mine }, areas: S.areas.map(copy), wheels: Object.fromEntries(Object.entries(S.wheels).map(([k, v]) => [k, { ...v }])) } });
+function buttons() { $('undo').disabled = !past.length || eraser.busy; $('redo').disabled = !future.length || eraser.busy; }
+const now = () => ({ mask, auto, S: { ...S, mine: { ...S.mine }, areas: S.areas.map(copy), wheels: Object.fromEntries(Object.entries(S.wheels).map(([k, v]) => [k, { ...v }])) } });
 function remember() { past.push(now()); if (past.length > 25) past.shift(); future = []; buttons(); }
-function restore(p) { S = p.S; paintControls(); areas.paint(); if (p.mask !== mask) setMask(p.mask); buttons(); draw(); previews(); }
-function step(from, to) { if (!from.length || waiting || stroke || moving || areas.busy) return; to.push(now()); restore(from.pop()); }
+function restore(p) { S = p.S; auto = p.auto; picture(); paintControls(); areas.paint(); if (p.mask !== mask) setMask(p.mask); buttons(); draw(); previews(); }
+function step(from, to) { if (!from.length || waiting || stroke || moving || areas.busy || eraser.busy) return; to.push(now()); restore(from.pop()); }
 $('undo').onclick = () => step(past, future); $('redo').onclick = () => step(future, past);
 $('reset').onclick = () => { if (waiting) return; remember(); setMask(auto.slice()); };
 
@@ -377,16 +408,16 @@ const down = new Map(); let last, pinch, stroke = false;
 const at = e => { const r = stage.getBoundingClientRect(); return { sx: e.clientX - r.left, sy: e.clientY - r.top }; };
 const onPhoto = p => ({ x: (p.sx - view.x) / view.s, y: (p.sy - view.y) / view.s });
 function showRing(p, e) {
-  const r = areas.brush || (tool === 'move' ? 0 : brushR()); if (!r || !view) return; const d = r * view.s * 2;
+  const r = areas.brush || eraser.brush || (tool === 'move' ? 0 : brushR()); if (!r || !view) return; const d = r * view.s * 2;
   ring.hidden = false; ring.style.width = ring.style.height = d + 'px'; ring.style.transform = `translate(${p.sx - d / 2}px,${p.sy - d / 2}px)`;
 }
 stage.addEventListener('pointerdown', e => {
   if (!view || e.target.closest('.float')) return;
   stage.setPointerCapture(e.pointerId); const p = at(e); down.set(e.pointerId, p); last = p;
   if (down.size === 2) {
-    if (stroke) { stroke = false; restore(past.pop()); } areas.cancel();
+    if (stroke) { stroke = false; restore(past.pop()); } areas.cancel(); eraser.cancel();
     const [a, b] = [...down.values()]; pinch = { d: Math.hypot(a.sx - b.sx, a.sy - b.sy), x: (a.sx + b.sx) / 2, y: (a.sy + b.sy) / 2 };
-  } else if (down.size === 1 && areas.down(p, e)) { /* the areas have it */
+  } else if (down.size === 1 && (areas.down(p, e) || eraser.down(p, e))) { /* the areas or the eraser have it */
   } else if (down.size === 1 && tool !== 'move' && !waiting && e.button === 0) {
     remember(); mask = mask.slice(); stroke = true; const q = onPhoto(p); dab(q.x, q.y, brushR()); draw();
   }
@@ -399,17 +430,17 @@ stage.addEventListener('pointermove', e => {
   if (down.size >= 2 && pinch) {
     const [a, b] = [...down.values()], d = Math.hypot(a.sx - b.sx, a.sy - b.sy), x = (a.sx + b.sx) / 2, y = (a.sy + b.sy) / 2;
     view.x += x - pinch.x; view.y += y - pinch.y; zoom(d / (pinch.d || 1), x, y); pinch = { d, x, y };
-  } else if (areas.move(p)) { last = p;
+  } else if (areas.move(p) || eraser.move(p)) { last = p;
   } else if (stroke) { line(onPhoto(last), onPhoto(p)); last = p; }
   else if (!pinch) { view.x += p.sx - last.sx; view.y += p.sy - last.sy; last = p; place(); }
 });
-const lift = e => { down.delete(e.pointerId); if (!down.size) { if (stroke) previews(); stroke = false; areas.up(); pinch = null; } if (e.pointerType !== 'mouse') ring.hidden = true; };
+const lift = e => { down.delete(e.pointerId); if (!down.size) { if (stroke) previews(); stroke = false; areas.up(); eraser.up(); pinch = null; } if (e.pointerType !== 'mouse') ring.hidden = true; };
 stage.addEventListener('pointerup', lift); stage.addEventListener('pointercancel', lift);
 stage.addEventListener('pointerleave', () => { if (!down.size) ring.hidden = true; });
 stage.addEventListener('wheel', e => { e.preventDefault(); if (view) { const p = at(e); zoom(Math.exp(-e.deltaY * .0015), p.sx, p.sy); showRing(p); } }, { passive: false });
 
 /* Before and after */
-const hold = on => { showOriginal = on; draw(); };
+const hold = on => { if (on === showOriginal || !mask) return; showOriginal = on; eraser.hide(on); if (S.gone.length) blur.setPhoto(on ? first : shown, w, h); draw(); };
 $('before').addEventListener('pointerdown', () => hold(true));
 for (const t of ['pointerup', 'pointerleave', 'pointercancel', 'blur']) $('before').addEventListener(t, () => hold(false));
 $('before').addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); hold(true); } });
@@ -487,7 +518,7 @@ function drawPreviews() {
     mini ||= new Blur(document.createElement('canvas'));
     const k = 260 / Math.min(w, h), W = Math.round(w * k), H = Math.round(h * k), m = new Uint8Array(W * H);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) m[y * W + x] = mask[Math.min(h - 1, (y + .5) / k | 0) * w + Math.min(w - 1, (x + .5) / k | 0)];
-    if (mini.from !== bitmap) { mini.setPhoto(scaled(bitmap, W, H), W, H); mini.from = bitmap; }
+    if (mini.from !== shown) { mini.setPhoto(scaled(shown, W, H), W, H); mini.from = shown; }
     mini.setMask(m, W, H);
     // Crop to the face: just below the top of whoever was found
     let top = m.findIndex(v => v > 128), side = Math.min(W, H) * .72, sum = 0, n = 0;
@@ -503,12 +534,12 @@ function drawPreviews() {
 }
 
 /* Tabs */
-const TABS = ['blur', 'area', 'look', 'adjust'];
+const TABS = ['blur', 'erase', 'area', 'look', 'adjust'];
 function openTab(t) {
   for (const k of TABS) { $(k + 'Page').hidden = k !== t; $(k + 'Tab').setAttribute('aria-selected', k === t); $(k + 'Tab').tabIndex = k === t ? 0 : -1; }
-  if (t !== 'blur') choose('move'); areas.show(t === 'area'); if (t === 'look') drawPreviews();
+  if (t !== 'blur') choose('move'); areas.show(t === 'area'); eraser.show(t === 'erase'); draw(); if (t === 'look') drawPreviews();
 }
-TABS.forEach((t, i) => { $(t + 'Tab').onclick = () => openTab(t); $(t + 'Tab').onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: 3 }[e.key]; if (d) { const n = TABS[(i + d) % 4]; openTab(n); $(n + 'Tab').focus(); } }; });
+TABS.forEach((t, i) => { $(t + 'Tab').onclick = () => openTab(t); $(t + 'Tab').onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: 4 }[e.key]; if (d) { const n = TABS[(i + d) % 5]; openTab(n); $(n + 'Tab').focus(); } }; });
 
 /* Save at full size */
 async function render() {
@@ -516,13 +547,14 @@ async function render() {
   const k = Math.min(1, Math.sqrt(16.7e6 / (bitmap.width * bitmap.height)), 8192 / Math.max(bitmap.width, bitmap.height));
   const W = Math.floor(bitmap.width * k), H = Math.floor(bitmap.height * k), big = new Blur(document.createElement('canvas'));
   try {
-    big.setPhoto(k < 1 ? scaled(bitmap, W, H) : bitmap, W, H); big.setMask(mask, w, h); big.draw({ ...settings(), once: true });
+    big.setPhoto(S.gone.length ? eraser.full : k < 1 ? scaled(bitmap, W, H) : bitmap, W, H); big.setMask(mask, w, h); big.draw({ ...settings(), once: true });
     if (big.gl.isContextLost()) throw new Error('memory');
     return await new Promise((ok, no) => big.canvas.toBlob(b => b ? ok(b) : no(new Error('memory')), 'image/jpeg', .95));
   } finally { big.free(); }
 }
 $('save').onclick = async () => {
   if (waiting) return note('Still finding the person. Try again in a moment.');
+  if (eraser.busy) return note('Still erasing. Try again in a moment.', { stay: true });
   $('save').disabled = true; note('Making the full-size photo…', { stay: true, bar: null });
   await new Promise(r => setTimeout(r, 50));
   try {
@@ -558,6 +590,8 @@ addEventListener('keydown', e => {
 /* Areas: see areas.js */
 areas = setupAreas({ $, state: () => S, view: () => view, size: () => ({ w, h }), start, end: () => { moving = false; }, remember, undoLast: () => restore(past.pop()), draw, fill, note,
   waiting: () => waiting, peopleFound: () => mask.some(v => v > 128) });
+/* Erasing: see eraser.js */
+eraser = setupEraser({ $, view: () => view, size: () => ({ w, h }), fill, note, waiting: () => waiting, gone: () => S.gone, done: erased, changed: buttons });
 choose('move'); openGroup(GROUPS[0]); show('size', +$('size').value); paintControls(); openTab('blur');
 </script>
 </body>
