@@ -35,6 +35,26 @@ function shrink(px, hole, w, h) {
   return { low: sum, any };
 }
 
+// The model redraws the known part too, with colours that are slightly off. Measure that around the hole and spread it smoothly
+// across the hole, so the filled part does not show as a faint patch.
+function drift(low, got, any) {
+  const levels = []; let n = N, v = new Float32Array(N * N * 3), k = new Float32Array(N * N);
+  for (let o = 0; o < N * N; o++) if (!any[o]) { k[o] = 1; for (let c = 0; c < 3; c++) v[o * 3 + c] = Math.max(-20, Math.min(20, low[o * 3 + c] - got[c * N * N + o] * 255)); }
+  for (;;) { // shrink, counting only known pixels
+    levels.push({ n, v, k }); if (n === 1) break; const m = n >> 1, V = new Float32Array(m * m * 3), K = new Float32Array(m * m);
+    for (let y = 0; y < m; y++) for (let x = 0; x < m; x++) { const o = y * m + x, p = y * 2 * n + x * 2; for (const q of [p, p + 1, p + n, p + n + 1]) { K[o] += k[q] / 4; for (let c = 0; c < 3; c++) V[o * 3 + c] += v[q * 3 + c] * k[q]; } if (K[o]) for (let c = 0; c < 3; c++) V[o * 3 + c] /= K[o] * 4; }
+    n = m; v = V; k = K;
+  }
+  for (let l = levels.length - 2; l >= 0; l--) { // grow back, filling the unknown from the smaller copy
+    const a = levels[l], b = levels[l + 1];
+    for (let y = 0; y < a.n; y++) for (let x = 0; x < a.n; x++) {
+      const o = y * a.n + x; if (a.k[o] >= 1) continue; const fx = Math.max(0, Math.min(b.n - 1, x / 2 - .25)), fy = Math.max(0, Math.min(b.n - 1, y / 2 - .25)), x0 = fx | 0, y0 = fy | 0, x1 = Math.min(b.n - 1, x0 + 1), y1 = Math.min(b.n - 1, y0 + 1), u = fx - x0, w = fy - y0;
+      for (let c = 0; c < 3; c++) { const g = i => b.v[i * 3 + c], t = (g(y0 * b.n + x0) * (1 - u) + g(y0 * b.n + x1) * u) * (1 - w) + (g(y1 * b.n + x0) * (1 - u) + g(y1 * b.n + x1) * u) * w; a.v[o * 3 + c] = a.v[o * 3 + c] * a.k[o] + t * (1 - a.k[o]); }
+    }
+  }
+  return levels[0].v;
+}
+
 // For small squares inside the hole, find the known square that looks most like it. Neighbours tend to copy from neighbours, which keeps the grain joined up.
 const STEP = 8, SIDE = 16, G = N / STEP - 1;
 function twins(low, any) {
@@ -59,7 +79,8 @@ async function fill({ px, hole, w, h }) {
   const image = new Float32Array(3 * N * N), mask = new Float32Array(N * N);
   for (let o = 0; o < N * N; o++) { mask[o] = any[o]; for (let c = 0; c < 3; c++) image[c * N * N + o] = low[o * 3 + c] / 255; }
   const out = await s.run({ image: new ort.Tensor('float32', image, [1, 3, N, N]), mask: new ort.Tensor('float32', mask, [1, 1, N, N]) }), got = out.output.data;
-  for (let o = 0; o < N * N; o++) if (any[o]) for (let c = 0; c < 3; c++) low[o * 3 + c] = got[c * N * N + o] * 255;
+  const off = drift(low, got, any);
+  for (let o = 0; o < N * N; o++) if (any[o]) for (let c = 0; c < 3; c++) low[o * 3 + c] = Math.max(0, Math.min(255, got[c * N * N + o] * 255 + off[o * 3 + c]));
   out.output.dispose?.();
 
   // Back to full size, with the fine detail that the small picture could not hold
