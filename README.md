@@ -18,6 +18,7 @@ After changing any file, change `VERSION` in `sw.js`, so that devices that alrea
 | `areas.js` | Circles, lines, brushes and the people as areas with settings of their own |
 | `worker.js` | Finds the people in a photo |
 | `sw.js` | Keeps a copy on the device so it works offline |
+| `curves.js` | The graph with lines for light, red, green and blue |
 | `eraser.js`, `eraser-worker.js` | The Erase tab, and the part that fills in what was erased |
 
 ## Other people's work used here

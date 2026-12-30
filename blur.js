@@ -1,3 +1,4 @@
+import { straight, curved, table } from './curves.js';
 // Lens-style background blur, light and colour, on the graphics chip. The same code draws the preview and the full-size save.
 const VS = `#version 300 es
 in vec2 p; out vec2 uv; uniform float flip;
@@ -55,7 +56,7 @@ const GRADE = HEAD + `uniform sampler2D area; uniform float overlay, unit; unifo
 uniform float ${CONTROLS.filter(k => k !== 'noise').map(k => 'g_' + k).join(',')};
 uniform vec4 wheelS, wheelM, wheelH; // a colour to add to the dark, middle and light parts, and how much lighter to make them
 uniform float spots, spotRed; uniform vec4 spotShape[8], spotKind[8], spotA[8], spotB[8], spotC[8];
-uniform highp sampler2DArray paints;
+uniform highp sampler2DArray paints; uniform highp sampler2D curve; uniform float bent, rich;
 // How much of area i is here, 0 to 1
 float spot(int i, vec2 wide, float person){ vec4 s=spotShape[i], k=spotKind[i]; float t;
   if(k.x<.5){ float d=length((uv-s.xy)*wide/s.zw); t=1.-smoothstep(1.-max(k.y,.01),1.,d); }
@@ -103,6 +104,9 @@ void main(){
   // Grass and leaves: green moves to a dark olive. Skin, blue and white have no green to move
   float leaf=smoothstep(.04,.3,(c.g-min(c.r,c.b))/max(c.g,.02))*smoothstep(-.12,.06,(c.g-c.r)/max(c.g,.02))*smoothstep(-.02,.12,(c.g-c.b)/max(c.g,.02));
   c=mix(c,vec3(mix(c.r,c.g,.8)*.86,c.g*.76,min(c.b,c.g*.45)*.8),leaf*greens);
+  if(bent>0.){ vec3 k=c*(255./256.)+.5/256.; float m=lum(c);
+    vec3 each=vec3(texture(curve,vec2(k.r,.5)).a,texture(curve,vec2(k.g,.5)).a,texture(curve,vec2(k.b,.5)).a), whole=m>.002?c*texture(curve,vec2(m*(255./256.)+.5/256.,.5)).a/m:each;
+    k=clamp(mix(whole,each,rich),0.,1.)*(255./256.)+.5/256.; c=vec3(texture(curve,vec2(k.r,.5)).r,texture(curve,vec2(k.g,.5)).g,texture(curve,vec2(k.b,.5)).b); }
   l=lum(c);
   float dark=1.-smoothstep(0.,.55,l), light_=smoothstep(.45,1.,l);
   c=wheel(wheel(wheel(c,wheelS,dark),wheelM,max(0.,1.-dark-light_)),wheelH,light_);
@@ -133,6 +137,8 @@ function colour({ x = 0, y = 0, l = 0 } = {}) {
   const much = Math.min(1, Math.hypot(x, y)), hue = Math.atan2(-y, x), part = k => .5 + .5 * Math.cos(hue - k * Math.PI * 2 / 3), c = [part(0), part(1), part(2)], grey = c[0] * .3 + c[1] * .59 + c[2] * .11;
   return new Float32Array([...c.map(v => (v - grey) * much * .42), l]);
 }
+
+const LEVEL = straight();
 
 export class Blur {
   constructor(canvas) {
@@ -223,7 +229,7 @@ export class Blur {
   }
   // areas: see areas.js. red: which one to show in red. wheels: { dark, middle, light }, each { x, y, l } from -1 to 1.
   // strength, edge, glow, ground: 0..1. light: where the sun glow comes from, 0..1 across and down. adjust: { exposure: -1..1, ... }, see CONTROLS
-  draw({ strength, edge, glow, ground, light = [.5, 0], adjust = {}, wheels = {}, areas = [], grid, red = -1, original = false, tint = 0, once = false }) {
+  draw({ strength, edge, glow, ground, light = [.5, 0], adjust = {}, wheels = {}, curves, areas = [], grid, red = -1, original = false, tint = 0, once = false }) {
     const gl = this.gl, T = this.tex, long = Math.max(this.w, this.h), e = .06 + edge * .44, unit = Math.max(1, long / 2048);
     const radius = Math.pow(strength, 1.5) * long * .045, noise = original ? 0 : adjust.noise || 0;
     const key = [strength, edge, glow, ground].join();
@@ -258,8 +264,10 @@ export class Blur {
       this.joined = joined;
     }
     const values = {}; for (const k of CONTROLS) if (k !== 'noise') values['g_' + k] = original ? 0 : adjust[k] || 0;
+    const bent = !original && curves && curved(curves), bend = bent ? curves : LEVEL;
+    if (!T.curve || this.bend !== bend) { this.texture('curve', 256, 1, gl.RGBA16F, gl.RGBA, gl.FLOAT, table(bend)); this.bend = bend; }
     const w = original ? {} : wheels, spots = this.spots(original ? [] : areas, grid);
-    this.pass('GRADE', null, { img: noise ? T.clean : T.join, mask: T.mask, area: T.area, paints: T.paints }, { edge: e, unit, light, wheelS: colour(w.dark), wheelM: colour(w.middle), wheelH: colour(w.light), spotRed: original ? -1 : red, ...spots, size: [this.w, this.h], overlay: tint, ...values });
+    this.pass('GRADE', null, { img: noise ? T.clean : T.join, mask: T.mask, area: T.area, paints: T.paints, curve: T.curve }, { bent: bent ? 1 : 0, rich: bend.rich / 100, edge: e, unit, light, wheelS: colour(w.dark), wheelM: colour(w.middle), wheelH: colour(w.light), spotRed: original ? -1 : red, ...spots, size: [this.w, this.h], overlay: tint, ...values });
   }
   drop(...names) { for (const n of names) { this.gl.deleteTexture(this.tex[n]); delete this.tex[n]; } }
   free() { this.gl.getExtension('WEBGL_lose_context')?.loseContext(); this.canvas.width = this.canvas.height = 1; }

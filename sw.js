@@ -1,7 +1,7 @@
 // Keeps a copy of the app on the device, so it opens without internet.
 // Change VERSION whenever any file changes. Change BIG only when ort.wasm, portrait.onnx or people.onnx changes: they are a large download.
-const VERSION = 'soft-focus-5', BIG = 'soft-focus-big-1';
-const FILES = ['./', 'blur.js', 'looks.js', 'areas.js', 'eraser.js', 'eraser-worker.js', 'worker.js', 'ort.mjs', 'font.woff2', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-180.png'];
+const VERSION = 'soft-focus-6', BIG = 'soft-focus-big-1';
+const FILES = ['./', 'blur.js', 'looks.js', 'areas.js', 'curves.js', 'eraser.js', 'eraser-worker.js', 'worker.js', 'ort.mjs', 'font.woff2', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-180.png'];
 const isBig = url => /\/(ort\.wasm|portrait\.onnx|people\.onnx)$/.test(url.pathname);
 
 addEventListener('install', e => e.waitUntil((async () => {
